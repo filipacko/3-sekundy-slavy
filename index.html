@@ -110,7 +110,12 @@
   .option{
     border:1.5px solid var(--line);background:var(--panel2);color:var(--text);border-radius:16px;
     padding:16px;font-size:1.08rem;font-weight:700;text-align:left;cursor:pointer;min-height:60px;line-height:1.35;
+    touch-action:manipulation;transition:opacity .15s ease;
   }
+  /* Ochranné okno po zabzučaní: možnosti sú viditeľne neaktívne,
+     kým neuplynie čas, v ktorom by na ne mohol dopadnúť zvyšok
+     toho istého ťuknutia na bzučiak (ghost click). */
+  .options.guarded .option{opacity:.4;pointer-events:none}
   .option:active{border-color:var(--green)}
   .option:disabled{opacity:.55;cursor:not-allowed}
   .answer-timer{height:10px;background:var(--panel2);border-radius:999px;overflow:hidden;border:1px solid var(--line);margin:10px 0}
@@ -859,8 +864,15 @@ var S = {
      a obrazovka na telefóne preblikávala. */
   gen:0, view:"home", connStatus:"online", reconnecting:false,
   reconnectAttempt:0, joinDeadlineAt:0, renderSig:null,
-  pendingDisconnect:{}, qrForUrl:null, qrSvg:null
+  pendingDisconnect:{}, qrForUrl:null, qrSvg:null,
+  /* ochrana proti prepadnutiu dotyku z bzučiaka na možnosti */
+  optionsKey:null, optionsShownAt:0, optionsGuardTimer:null
 };
+/* Ako dlho po zobrazení možností sa odpoveď neprijíma. Bzučiak
+   reaguje na pointerdown, možnosti sa teda vykreslia ešte pod
+   prstom hráča a click pri zdvihnutí prsta by inak dopadol na
+   možnosť pod prstom a odoslal ju ako odpoveď bez výberu. */
+var ANSWER_GUARD_MS = 700;
 function showBanner(text){
   var el=$("#conn-banner"); if(!el) return;
   el.textContent=text||"Pripojenie sa obnovuje…";
@@ -1268,7 +1280,7 @@ function onGuestMessage(msg){
 function onState(st){
   var prev=S.state;
   S.state=st; S.stateAt=Date.now();
-  if (st.phase!=="buzzed") S.options=null;
+  if (st.phase!=="buzzed"){ S.options=null; S.optionsKey=null; }
   /* audio podľa fázy */
   if (st.phase==="countdown" && st.startAtMs){
     audio.playAt(st.startAtMs, st.elapsedBaseMs, S.role==="host"?0:S.offsetMs);
@@ -1539,11 +1551,28 @@ function renderRoom(force){
       html+='<div class="progress"><div id="prog-fill"></div></div>'
         +'<div class="elapsed" id="elapsed-line"></div>';
       if (iAnswer){
-        html+='<p class="status-line">Bzučal si prvý! Vyber správnu pesničku:</p>'
+        /* Nové možnosti: začni ochranné okno. Možnosti sa aktivujú
+           až po ňom a len novým dotykom, ktorý na nich začal. */
+        if (S.optionsKey!==S.options.key){
+          S.optionsKey=S.options.key;
+          S.optionsShownAt=Date.now();
+          clearTimeout(S.optionsGuardTimer);
+          S.optionsGuardTimer=setTimeout(function(){
+            var wrap=document.querySelector(".options.guarded");
+            if (wrap){
+              wrap.classList.remove("guarded");
+              Array.prototype.forEach.call(wrap.querySelectorAll(".option"),function(b){
+                if (!S.answering) b.disabled=false;
+              });
+            }
+          }, ANSWER_GUARD_MS+20);
+        }
+        var guarding = Date.now()-S.optionsShownAt < ANSWER_GUARD_MS;
+        html+='<p class="status-line">Odpovedáš! Vyber správnu pesničku:</p>'
           +'<div class="answer-timer"><div id="answer-fill"></div></div>'
-          +'<div class="options">'
+          +'<div class="options'+(guarding?" guarded":"")+'">'
           +S.options.options.map(function(label,i){
-              return '<button class="option" data-opt="'+i+'" '+(S.answering?"disabled":"")+'>'+esc(label)+'</button>';
+              return '<button class="option" data-opt="'+i+'" '+((S.answering||guarding)?"disabled":"")+'>'+esc(label)+'</button>';
             }).join("")
           +'</div>';
       } else {
@@ -1585,7 +1614,21 @@ function renderRoom(force){
 }
 
 function bindRoomButtons(){
-  var on=function(id,fn){ var el=$(id); if(el) el.addEventListener("click",fn); };
+  /* Jedno ťuknutie = jedna akcia. Click sa prijme len vtedy, keď
+     dotyk (pointerdown) začal na tomto tlačidle po jeho vykreslení.
+     Click, ktorý je zvyškom ťuknutia na predchádzajúcu obrazovku
+     (prvok sa medzitým prekreslil pod prstom), sa ignoruje – platí
+     pre štart, ďalšiu pesničku, odvetu, pripravený aj zavretie.
+     Klávesnicový click (detail 0, bez autofocusu) zostáva povolený. */
+  var boundAt=Date.now();
+  var on=function(id,fn){
+    var el=$(id); if(!el) return;
+    el.addEventListener("pointerdown", function(){ el._pdAt=Date.now(); });
+    el.addEventListener("click", function(e){
+      if (e.detail>0 && !(el._pdAt && el._pdAt>=boundAt)) return;
+      fn(e);
+    });
+  };
   on("#mute-btn", function(){
     var muted=audio.toggleMute();
     toast(muted?"Zvuk na tomto zariadení je stlmený (proti echu).":"Zvuk na tomto zariadení je zapnutý.");
@@ -1641,8 +1684,15 @@ function bindRoomButtons(){
     else sendGuest({ type:"buzz", key:S.state.songKey });
   });
   Array.prototype.forEach.call(document.querySelectorAll(".option"), function(btn){
+    btn.addEventListener("pointerdown", function(){ btn._pdAt=Date.now(); });
     btn.addEventListener("click", function(){
       if (S.answering) return;
+      /* Odpoveď len vedomým novým dotykom: click bez pointerdown
+         na tejto možnosti po skončení ochranného okna je zvyšok
+         ťuknutia na bzučiak (ghost click) a nesmie nič odoslať –
+         ani keď hráč prst na bzučiaku podrží dlhšie než okno. */
+      if (Date.now()-S.optionsShownAt < ANSWER_GUARD_MS) return;
+      if (!btn._pdAt || btn._pdAt < S.optionsShownAt+ANSWER_GUARD_MS) return;
       S.answering=true;
       Array.prototype.forEach.call(document.querySelectorAll(".option"),function(b){ b.disabled=true; });
       var idx=+btn.getAttribute("data-opt");
@@ -2078,6 +2128,68 @@ function runSelftest(){
     S.role=null; S.state=null; S.conn=null; S.connsByToken={};
     S.joined=false; S.reconnecting=false; S.renderSig=null;
     hideBanner();
+  });
+
+  step(function(){
+    /* Ghost click po bzučiaku: bzučiak reaguje na pointerdown,
+       možnosti sa vykreslia pod prstom a click pri zdvihnutí prsta
+       nesmie vybrať možnosť pod prstom. Odpoveď smie odísť len
+       novým dotykom po ochrannom okne, a len raz. */
+    var sent=[];
+    S.role="guest"; S.joined=true; S.myId="p2"; S.answering=false;
+    S.optionsKey=null; S.optionsShownAt=0;
+    S.conn={ open:true, send:function(m){ sent.push(m); } };
+    S.options={ type:"options", key:"0:0:ghost",
+      options:["A – Jedna","B – Dve","C – Tri","D – Štyri"], answerMsLeft:7000 };
+    S.state={ type:"state", phase:"buzzed", mode:"free",
+      categories:["sk-klasiky"], songCount:10, hostName:"Host",
+      roundIndex:0, totalSongs:10, categoryName:"Slovenské klasiky",
+      songKey:"0:0:ghost", elapsedBaseMs:1000, startAtMs:null,
+      playingSinceMs:null, hostNowMs:Date.now(),
+      buzzedBy:"Hosť", buzzedById:"p2", answerMsLeft:7000,
+      teamScores:[0,0], reveal:null, ranking:null,
+      players:[
+        { id:"p1", name:"Host", team:null, isHost:true, score:0,
+          correct:0, wrong:0, connected:true, lobbyReady:true,
+          audioReady:true, audioError:null, buzzed:false },
+        { id:"p2", name:"Hosť", team:null, isHost:false, score:0,
+          correct:0, wrong:0, connected:true, lobbyReady:true,
+          audioReady:true, audioError:null, buzzed:true } ] };
+    S.renderSig=null; S.lastPhaseRendered=null;
+    renderRoom(true);
+    var opts=document.querySelectorAll(".option");
+    check("možnosti sú po zabzučaní v ochrannom okne neaktívne",
+      opts.length===4 && opts[0].disabled &&
+      !!document.querySelector(".options.guarded"));
+    /* zvyšok ťuknutia na bzučiak: click bez pointerdown na možnosti */
+    opts[1].dispatchEvent(new MouseEvent("click",{ bubbles:true }));
+    check("ghost click z bzučiaka neodošle odpoveď",
+      sent.length===0 && !S.answering);
+    /* ani dotyk začatý ešte v ochrannom okne */
+    opts[1].dispatchEvent(new MouseEvent("pointerdown",{ bubbles:true }));
+    opts[1].dispatchEvent(new MouseEvent("click",{ bubbles:true }));
+    check("dotyk v ochrannom okne neodošle odpoveď", sent.length===0);
+    return new Promise(function(resolve){ setTimeout(resolve, ANSWER_GUARD_MS+150); })
+      .then(function(){
+        var opts2=document.querySelectorAll(".option");
+        check("po ochrannom okne sú možnosti aktívne",
+          !opts2[0].disabled && !document.querySelector(".options.guarded"));
+        /* prst podržaný na bzučiaku dlhšie než okno, potom zdvihnutý */
+        opts2[3].dispatchEvent(new MouseEvent("click",{ bubbles:true }));
+        check("click bez nového dotyku neodošle odpoveď ani po okne",
+          sent.length===0 && !S.answering);
+        /* vedomý výber: nový pointerdown + click */
+        opts2[2].dispatchEvent(new MouseEvent("pointerdown",{ bubbles:true }));
+        opts2[2].dispatchEvent(new MouseEvent("click",{ bubbles:true }));
+        check("vedomý výber po okne odošle odpoveď raz",
+          sent.length===1 && sent[0].type==="answer" && sent[0].optionIndex===2);
+        opts2[0].dispatchEvent(new MouseEvent("pointerdown",{ bubbles:true }));
+        opts2[0].dispatchEvent(new MouseEvent("click",{ bubbles:true }));
+        check("druhá odpoveď sa už neodošle", sent.length===1);
+        clearTimeout(S.optionsGuardTimer); clearInterval(S.tickTimer);
+        S.role=null; S.state=null; S.options=null; S.optionsKey=null;
+        S.conn=null; S.joined=false; S.answering=false; S.renderSig=null;
+      });
   });
 
   chain.then(function(){ renderSelftest(results); })

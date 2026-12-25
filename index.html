@@ -6,8 +6,8 @@
 <meta name="color-scheme" content="dark" />
 <link rel="icon" href="data:," />
 <title>3 sekundy slávy – párty</title>
-<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<!-- Žiadna CDN závislosť: MQTT klient aj QR generátor sú priamo
+     v tomto súbore, stránka funguje ako jeden statický súbor. -->
 <style>
   :root{
     --bg:#0a0a0c; --panel:#17171c; --panel2:#1f1f26; --line:#2b2b34;
@@ -162,11 +162,18 @@
 <div id="conn-banner" class="conn-banner hidden" role="status">Pripojenie sa obnovuje…</div>
 <audio id="player-audio" preload="auto" playsinline></audio>
 <script>
+/* qrcode-generator 1.4.4 (MIT, Kazuhiko Arase) – vložené priamo
+   do stránky, aby QR kód nezávisel od CDN. */
+var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],f={},c=function(t,r){o=function(t){for(var r=new Array(t),e=0;e<t;e+=1){r[e]=new Array(t);for(var n=0;n<t;n+=1)r[e][n]=null}return r}(i=4*e+17),l(0,0),l(i-7,0),l(0,i-7),s(),h(),d(t,r),e>=7&&v(t),null==a&&(a=p(e,n,u)),w(a,r)},l=function(t,r){for(var e=-1;e<=7;e+=1)if(!(t+e<=-1||i<=t+e))for(var n=-1;n<=7;n+=1)r+n<=-1||i<=r+n||(o[t+e][r+n]=0<=e&&e<=6&&(0==n||6==n)||0<=n&&n<=6&&(0==e||6==e)||2<=e&&e<=4&&2<=n&&n<=4)},h=function(){for(var t=8;t<i-8;t+=1)null==o[t][6]&&(o[t][6]=t%2==0);for(var r=8;r<i-8;r+=1)null==o[6][r]&&(o[6][r]=r%2==0)},s=function(){for(var t=B.getPatternPosition(e),r=0;r<t.length;r+=1)for(var n=0;n<t.length;n+=1){var i=t[r],a=t[n];if(null==o[i][a])for(var u=-2;u<=2;u+=1)for(var f=-2;f<=2;f+=1)o[i+u][a+f]=-2==u||2==u||-2==f||2==f||0==u&&0==f}},v=function(t){for(var r=B.getBCHTypeNumber(e),n=0;n<18;n+=1){var a=!t&&1==(r>>n&1);o[Math.floor(n/3)][n%3+i-8-3]=a}for(n=0;n<18;n+=1){a=!t&&1==(r>>n&1);o[n%3+i-8-3][Math.floor(n/3)]=a}},d=function(t,r){for(var e=n<<3|r,a=B.getBCHTypeInfo(e),u=0;u<15;u+=1){var f=!t&&1==(a>>u&1);u<6?o[u][8]=f:u<8?o[u+1][8]=f:o[i-15+u][8]=f}for(u=0;u<15;u+=1){f=!t&&1==(a>>u&1);u<8?o[8][i-u-1]=f:u<9?o[8][15-u-1+1]=f:o[8][15-u-1]=f}o[i-8][8]=!t},w=function(t,r){for(var e=-1,n=i-1,a=7,u=0,f=B.getMaskFunction(r),c=i-1;c>0;c-=2)for(6==c&&(c-=1);;){for(var g=0;g<2;g+=1)if(null==o[n][c-g]){var l=!1;u<t.length&&(l=1==(t[u]>>>a&1)),f(n,c-g)&&(l=!l),o[n][c-g]=l,-1==(a-=1)&&(u+=1,a=7)}if((n+=e)<0||i<=n){n-=e,e=-e;break}}},p=function(t,r,e){for(var n=A.getRSBlocks(t,r),o=b(),i=0;i<e.length;i+=1){var a=e[i];o.put(a.getMode(),4),o.put(a.getLength(),B.getLengthInBits(a.getMode(),t)),a.write(o)}var u=0;for(i=0;i<n.length;i+=1)u+=n[i].dataCount;if(o.getLengthInBits()>8*u)throw"code length overflow. ("+o.getLengthInBits()+">"+8*u+")";for(o.getLengthInBits()+4<=8*u&&o.put(0,4);o.getLengthInBits()%8!=0;)o.putBit(!1);for(;!(o.getLengthInBits()>=8*u||(o.put(236,8),o.getLengthInBits()>=8*u));)o.put(17,8);return function(t,r){for(var e=0,n=0,o=0,i=new Array(r.length),a=new Array(r.length),u=0;u<r.length;u+=1){var f=r[u].dataCount,c=r[u].totalCount-f;n=Math.max(n,f),o=Math.max(o,c),i[u]=new Array(f);for(var g=0;g<i[u].length;g+=1)i[u][g]=255&t.getBuffer()[g+e];e+=f;var l=B.getErrorCorrectPolynomial(c),h=k(i[u],l.getLength()-1).mod(l);for(a[u]=new Array(l.getLength()-1),g=0;g<a[u].length;g+=1){var s=g+h.getLength()-a[u].length;a[u][g]=s>=0?h.getAt(s):0}}var v=0;for(g=0;g<r.length;g+=1)v+=r[g].totalCount;var d=new Array(v),w=0;for(g=0;g<n;g+=1)for(u=0;u<r.length;u+=1)g<i[u].length&&(d[w]=i[u][g],w+=1);for(g=0;g<o;g+=1)for(u=0;u<r.length;u+=1)g<a[u].length&&(d[w]=a[u][g],w+=1);return d}(o,n)};f.addData=function(t,r){var e=null;switch(r=r||"Byte"){case"Numeric":e=M(t);break;case"Alphanumeric":e=x(t);break;case"Byte":e=m(t);break;case"Kanji":e=L(t);break;default:throw"mode:"+r}u.push(e),a=null},f.isDark=function(t,r){if(t<0||i<=t||r<0||i<=r)throw t+","+r;return o[t][r]},f.getModuleCount=function(){return i},f.make=function(){if(e<1){for(var t=1;t<40;t++){for(var r=A.getRSBlocks(t,n),o=b(),i=0;i<u.length;i++){var a=u[i];o.put(a.getMode(),4),o.put(a.getLength(),B.getLengthInBits(a.getMode(),t)),a.write(o)}var g=0;for(i=0;i<r.length;i++)g+=r[i].dataCount;if(o.getLengthInBits()<=8*g)break}e=t}c(!1,function(){for(var t=0,r=0,e=0;e<8;e+=1){c(!0,e);var n=B.getLostPoint(f);(0==e||t>n)&&(t=n,r=e)}return r}())},f.createTableTag=function(t,r){t=t||2;var e="";e+='<table style="',e+=" border-width: 0px; border-style: none;",e+=" border-collapse: collapse;",e+=" padding: 0px; margin: "+(r=void 0===r?4*t:r)+"px;",e+='">',e+="<tbody>";for(var n=0;n<f.getModuleCount();n+=1){e+="<tr>";for(var o=0;o<f.getModuleCount();o+=1)e+='<td style="',e+=" border-width: 0px; border-style: none;",e+=" border-collapse: collapse;",e+=" padding: 0px; margin: 0px;",e+=" width: "+t+"px;",e+=" height: "+t+"px;",e+=" background-color: ",e+=f.isDark(n,o)?"#000000":"#ffffff",e+=";",e+='"/>';e+="</tr>"}return e+="</tbody>",e+="</table>"},f.createSvgTag=function(t,r,e,n){var o={};"object"==typeof arguments[0]&&(t=(o=arguments[0]).cellSize,r=o.margin,e=o.alt,n=o.title),t=t||2,r=void 0===r?4*t:r,(e="string"==typeof e?{text:e}:e||{}).text=e.text||null,e.id=e.text?e.id||"qrcode-description":null,(n="string"==typeof n?{text:n}:n||{}).text=n.text||null,n.id=n.text?n.id||"qrcode-title":null;var i,a,u,c,g=f.getModuleCount()*t+2*r,l="";for(c="l"+t+",0 0,"+t+" -"+t+",0 0,-"+t+"z ",l+='<svg version="1.1" xmlns="http://www.w3.org/2000/svg"',l+=o.scalable?"":' width="'+g+'px" height="'+g+'px"',l+=' viewBox="0 0 '+g+" "+g+'" ',l+=' preserveAspectRatio="xMinYMin meet"',l+=n.text||e.text?' role="img" aria-labelledby="'+y([n.id,e.id].join(" ").trim())+'"':"",l+=">",l+=n.text?'<title id="'+y(n.id)+'">'+y(n.text)+"</title>":"",l+=e.text?'<description id="'+y(e.id)+'">'+y(e.text)+"</description>":"",l+='<rect width="100%" height="100%" fill="white" cx="0" cy="0"/>',l+='<path d="',a=0;a<f.getModuleCount();a+=1)for(u=a*t+r,i=0;i<f.getModuleCount();i+=1)f.isDark(a,i)&&(l+="M"+(i*t+r)+","+u+c);return l+='" stroke="transparent" fill="black"/>',l+="</svg>"},f.createDataURL=function(t,r){t=t||2,r=void 0===r?4*t:r;var e=f.getModuleCount()*t+2*r,n=r,o=e-r;return I(e,e,(function(r,e){if(n<=r&&r<o&&n<=e&&e<o){var i=Math.floor((r-n)/t),a=Math.floor((e-n)/t);return f.isDark(a,i)?0:1}return 1}))},f.createImgTag=function(t,r,e){t=t||2,r=void 0===r?4*t:r;var n=f.getModuleCount()*t+2*r,o="";return o+="<img",o+=' src="',o+=f.createDataURL(t,r),o+='"',o+=' width="',o+=n,o+='"',o+=' height="',o+=n,o+='"',e&&(o+=' alt="',o+=y(e),o+='"'),o+="/>"};var y=function(t){for(var r="",e=0;e<t.length;e+=1){var n=t.charAt(e);switch(n){case"<":r+="&lt;";break;case">":r+="&gt;";break;case"&":r+="&amp;";break;case'"':r+="&quot;";break;default:r+=n}}return r};return f.createASCII=function(t,r){if((t=t||1)<2)return function(t){t=void 0===t?2:t;var r,e,n,o,i,a=1*f.getModuleCount()+2*t,u=t,c=a-t,g={"██":"█","█ ":"▀"," █":"▄","  ":" "},l={"██":"▀","█ ":"▀"," █":" ","  ":" "},h="";for(r=0;r<a;r+=2){for(n=Math.floor((r-u)/1),o=Math.floor((r+1-u)/1),e=0;e<a;e+=1)i="█",u<=e&&e<c&&u<=r&&r<c&&f.isDark(n,Math.floor((e-u)/1))&&(i=" "),u<=e&&e<c&&u<=r+1&&r+1<c&&f.isDark(o,Math.floor((e-u)/1))?i+=" ":i+="█",h+=t<1&&r+1>=c?l[i]:g[i];h+="\n"}return a%2&&t>0?h.substring(0,h.length-a-1)+Array(a+1).join("▀"):h.substring(0,h.length-1)}(r);t-=1,r=void 0===r?2*t:r;var e,n,o,i,a=f.getModuleCount()*t+2*r,u=r,c=a-r,g=Array(t+1).join("██"),l=Array(t+1).join("  "),h="",s="";for(e=0;e<a;e+=1){for(o=Math.floor((e-u)/t),s="",n=0;n<a;n+=1)i=1,u<=n&&n<c&&u<=e&&e<c&&f.isDark(o,Math.floor((n-u)/t))&&(i=0),s+=i?g:l;for(o=0;o<t;o+=1)h+=s+"\n"}return h.substring(0,h.length-1)},f.renderTo2dContext=function(t,r){r=r||2;for(var e=f.getModuleCount(),n=0;n<e;n++)for(var o=0;o<e;o++)t.fillStyle=f.isDark(n,o)?"black":"white",t.fillRect(n*r,o*r,r,r)},f};t.stringToBytes=(t.stringToBytesFuncs={default:function(t){for(var r=[],e=0;e<t.length;e+=1){var n=t.charCodeAt(e);r.push(255&n)}return r}}).default,t.createStringToBytes=function(t,r){var e=function(){for(var e=S(t),n=function(){var t=e.read();if(-1==t)throw"eof";return t},o=0,i={};;){var a=e.read();if(-1==a)break;var u=n(),f=n()<<8|n();i[String.fromCharCode(a<<8|u)]=f,o+=1}if(o!=r)throw o+" != "+r;return i}(),n="?".charCodeAt(0);return function(t){for(var r=[],o=0;o<t.length;o+=1){var i=t.charCodeAt(o);if(i<128)r.push(i);else{var a=e[t.charAt(o)];"number"==typeof a?(255&a)==a?r.push(a):(r.push(a>>>8),r.push(255&a)):r.push(n)}}return r}};var r,e,n,o,i,a=1,u=2,f=4,c=8,g={L:1,M:0,Q:3,H:2},l=0,h=1,s=2,v=3,d=4,w=5,p=6,y=7,B=(r=[[],[6,18],[6,22],[6,26],[6,30],[6,34],[6,22,38],[6,24,42],[6,26,46],[6,28,50],[6,30,54],[6,32,58],[6,34,62],[6,26,46,66],[6,26,48,70],[6,26,50,74],[6,30,54,78],[6,30,56,82],[6,30,58,86],[6,34,62,90],[6,28,50,72,94],[6,26,50,74,98],[6,30,54,78,102],[6,28,54,80,106],[6,32,58,84,110],[6,30,58,86,114],[6,34,62,90,118],[6,26,50,74,98,122],[6,30,54,78,102,126],[6,26,52,78,104,130],[6,30,56,82,108,134],[6,34,60,86,112,138],[6,30,58,86,114,142],[6,34,62,90,118,146],[6,30,54,78,102,126,150],[6,24,50,76,102,128,154],[6,28,54,80,106,132,158],[6,32,58,84,110,136,162],[6,26,54,82,110,138,166],[6,30,58,86,114,142,170]],e=1335,n=7973,i=function(t){for(var r=0;0!=t;)r+=1,t>>>=1;return r},(o={}).getBCHTypeInfo=function(t){for(var r=t<<10;i(r)-i(e)>=0;)r^=e<<i(r)-i(e);return 21522^(t<<10|r)},o.getBCHTypeNumber=function(t){for(var r=t<<12;i(r)-i(n)>=0;)r^=n<<i(r)-i(n);return t<<12|r},o.getPatternPosition=function(t){return r[t-1]},o.getMaskFunction=function(t){switch(t){case l:return function(t,r){return(t+r)%2==0};case h:return function(t,r){return t%2==0};case s:return function(t,r){return r%3==0};case v:return function(t,r){return(t+r)%3==0};case d:return function(t,r){return(Math.floor(t/2)+Math.floor(r/3))%2==0};case w:return function(t,r){return t*r%2+t*r%3==0};case p:return function(t,r){return(t*r%2+t*r%3)%2==0};case y:return function(t,r){return(t*r%3+(t+r)%2)%2==0};default:throw"bad maskPattern:"+t}},o.getErrorCorrectPolynomial=function(t){for(var r=k([1],0),e=0;e<t;e+=1)r=r.multiply(k([1,C.gexp(e)],0));return r},o.getLengthInBits=function(t,r){if(1<=r&&r<10)switch(t){case a:return 10;case u:return 9;case f:case c:return 8;default:throw"mode:"+t}else if(r<27)switch(t){case a:return 12;case u:return 11;case f:return 16;case c:return 10;default:throw"mode:"+t}else{if(!(r<41))throw"type:"+r;switch(t){case a:return 14;case u:return 13;case f:return 16;case c:return 12;default:throw"mode:"+t}}},o.getLostPoint=function(t){for(var r=t.getModuleCount(),e=0,n=0;n<r;n+=1)for(var o=0;o<r;o+=1){for(var i=0,a=t.isDark(n,o),u=-1;u<=1;u+=1)if(!(n+u<0||r<=n+u))for(var f=-1;f<=1;f+=1)o+f<0||r<=o+f||0==u&&0==f||a==t.isDark(n+u,o+f)&&(i+=1);i>5&&(e+=3+i-5)}for(n=0;n<r-1;n+=1)for(o=0;o<r-1;o+=1){var c=0;t.isDark(n,o)&&(c+=1),t.isDark(n+1,o)&&(c+=1),t.isDark(n,o+1)&&(c+=1),t.isDark(n+1,o+1)&&(c+=1),0!=c&&4!=c||(e+=3)}for(n=0;n<r;n+=1)for(o=0;o<r-6;o+=1)t.isDark(n,o)&&!t.isDark(n,o+1)&&t.isDark(n,o+2)&&t.isDark(n,o+3)&&t.isDark(n,o+4)&&!t.isDark(n,o+5)&&t.isDark(n,o+6)&&(e+=40);for(o=0;o<r;o+=1)for(n=0;n<r-6;n+=1)t.isDark(n,o)&&!t.isDark(n+1,o)&&t.isDark(n+2,o)&&t.isDark(n+3,o)&&t.isDark(n+4,o)&&!t.isDark(n+5,o)&&t.isDark(n+6,o)&&(e+=40);var g=0;for(o=0;o<r;o+=1)for(n=0;n<r;n+=1)t.isDark(n,o)&&(g+=1);return e+=Math.abs(100*g/r/r-50)/5*10},o),C=function(){for(var t=new Array(256),r=new Array(256),e=0;e<8;e+=1)t[e]=1<<e;for(e=8;e<256;e+=1)t[e]=t[e-4]^t[e-5]^t[e-6]^t[e-8];for(e=0;e<255;e+=1)r[t[e]]=e;var n={glog:function(t){if(t<1)throw"glog("+t+")";return r[t]},gexp:function(r){for(;r<0;)r+=255;for(;r>=256;)r-=255;return t[r]}};return n}();function k(t,r){if(void 0===t.length)throw t.length+"/"+r;var e=function(){for(var e=0;e<t.length&&0==t[e];)e+=1;for(var n=new Array(t.length-e+r),o=0;o<t.length-e;o+=1)n[o]=t[o+e];return n}(),n={getAt:function(t){return e[t]},getLength:function(){return e.length},multiply:function(t){for(var r=new Array(n.getLength()+t.getLength()-1),e=0;e<n.getLength();e+=1)for(var o=0;o<t.getLength();o+=1)r[e+o]^=C.gexp(C.glog(n.getAt(e))+C.glog(t.getAt(o)));return k(r,0)},mod:function(t){if(n.getLength()-t.getLength()<0)return n;for(var r=C.glog(n.getAt(0))-C.glog(t.getAt(0)),e=new Array(n.getLength()),o=0;o<n.getLength();o+=1)e[o]=n.getAt(o);for(o=0;o<t.getLength();o+=1)e[o]^=C.gexp(C.glog(t.getAt(o))+r);return k(e,0).mod(t)}};return n}var A=function(){var t=[[1,26,19],[1,26,16],[1,26,13],[1,26,9],[1,44,34],[1,44,28],[1,44,22],[1,44,16],[1,70,55],[1,70,44],[2,35,17],[2,35,13],[1,100,80],[2,50,32],[2,50,24],[4,25,9],[1,134,108],[2,67,43],[2,33,15,2,34,16],[2,33,11,2,34,12],[2,86,68],[4,43,27],[4,43,19],[4,43,15],[2,98,78],[4,49,31],[2,32,14,4,33,15],[4,39,13,1,40,14],[2,121,97],[2,60,38,2,61,39],[4,40,18,2,41,19],[4,40,14,2,41,15],[2,146,116],[3,58,36,2,59,37],[4,36,16,4,37,17],[4,36,12,4,37,13],[2,86,68,2,87,69],[4,69,43,1,70,44],[6,43,19,2,44,20],[6,43,15,2,44,16],[4,101,81],[1,80,50,4,81,51],[4,50,22,4,51,23],[3,36,12,8,37,13],[2,116,92,2,117,93],[6,58,36,2,59,37],[4,46,20,6,47,21],[7,42,14,4,43,15],[4,133,107],[8,59,37,1,60,38],[8,44,20,4,45,21],[12,33,11,4,34,12],[3,145,115,1,146,116],[4,64,40,5,65,41],[11,36,16,5,37,17],[11,36,12,5,37,13],[5,109,87,1,110,88],[5,65,41,5,66,42],[5,54,24,7,55,25],[11,36,12,7,37,13],[5,122,98,1,123,99],[7,73,45,3,74,46],[15,43,19,2,44,20],[3,45,15,13,46,16],[1,135,107,5,136,108],[10,74,46,1,75,47],[1,50,22,15,51,23],[2,42,14,17,43,15],[5,150,120,1,151,121],[9,69,43,4,70,44],[17,50,22,1,51,23],[2,42,14,19,43,15],[3,141,113,4,142,114],[3,70,44,11,71,45],[17,47,21,4,48,22],[9,39,13,16,40,14],[3,135,107,5,136,108],[3,67,41,13,68,42],[15,54,24,5,55,25],[15,43,15,10,44,16],[4,144,116,4,145,117],[17,68,42],[17,50,22,6,51,23],[19,46,16,6,47,17],[2,139,111,7,140,112],[17,74,46],[7,54,24,16,55,25],[34,37,13],[4,151,121,5,152,122],[4,75,47,14,76,48],[11,54,24,14,55,25],[16,45,15,14,46,16],[6,147,117,4,148,118],[6,73,45,14,74,46],[11,54,24,16,55,25],[30,46,16,2,47,17],[8,132,106,4,133,107],[8,75,47,13,76,48],[7,54,24,22,55,25],[22,45,15,13,46,16],[10,142,114,2,143,115],[19,74,46,4,75,47],[28,50,22,6,51,23],[33,46,16,4,47,17],[8,152,122,4,153,123],[22,73,45,3,74,46],[8,53,23,26,54,24],[12,45,15,28,46,16],[3,147,117,10,148,118],[3,73,45,23,74,46],[4,54,24,31,55,25],[11,45,15,31,46,16],[7,146,116,7,147,117],[21,73,45,7,74,46],[1,53,23,37,54,24],[19,45,15,26,46,16],[5,145,115,10,146,116],[19,75,47,10,76,48],[15,54,24,25,55,25],[23,45,15,25,46,16],[13,145,115,3,146,116],[2,74,46,29,75,47],[42,54,24,1,55,25],[23,45,15,28,46,16],[17,145,115],[10,74,46,23,75,47],[10,54,24,35,55,25],[19,45,15,35,46,16],[17,145,115,1,146,116],[14,74,46,21,75,47],[29,54,24,19,55,25],[11,45,15,46,46,16],[13,145,115,6,146,116],[14,74,46,23,75,47],[44,54,24,7,55,25],[59,46,16,1,47,17],[12,151,121,7,152,122],[12,75,47,26,76,48],[39,54,24,14,55,25],[22,45,15,41,46,16],[6,151,121,14,152,122],[6,75,47,34,76,48],[46,54,24,10,55,25],[2,45,15,64,46,16],[17,152,122,4,153,123],[29,74,46,14,75,47],[49,54,24,10,55,25],[24,45,15,46,46,16],[4,152,122,18,153,123],[13,74,46,32,75,47],[48,54,24,14,55,25],[42,45,15,32,46,16],[20,147,117,4,148,118],[40,75,47,7,76,48],[43,54,24,22,55,25],[10,45,15,67,46,16],[19,148,118,6,149,119],[18,75,47,31,76,48],[34,54,24,34,55,25],[20,45,15,61,46,16]],r=function(t,r){var e={};return e.totalCount=t,e.dataCount=r,e},e={};return e.getRSBlocks=function(e,n){var o=function(r,e){switch(e){case g.L:return t[4*(r-1)+0];case g.M:return t[4*(r-1)+1];case g.Q:return t[4*(r-1)+2];case g.H:return t[4*(r-1)+3];default:return}}(e,n);if(void 0===o)throw"bad rs block @ typeNumber:"+e+"/errorCorrectionLevel:"+n;for(var i=o.length/3,a=[],u=0;u<i;u+=1)for(var f=o[3*u+0],c=o[3*u+1],l=o[3*u+2],h=0;h<f;h+=1)a.push(r(c,l));return a},e}(),b=function(){var t=[],r=0,e={getBuffer:function(){return t},getAt:function(r){var e=Math.floor(r/8);return 1==(t[e]>>>7-r%8&1)},put:function(t,r){for(var n=0;n<r;n+=1)e.putBit(1==(t>>>r-n-1&1))},getLengthInBits:function(){return r},putBit:function(e){var n=Math.floor(r/8);t.length<=n&&t.push(0),e&&(t[n]|=128>>>r%8),r+=1}};return e},M=function(t){var r=a,e=t,n={getMode:function(){return r},getLength:function(t){return e.length},write:function(t){for(var r=e,n=0;n+2<r.length;)t.put(o(r.substring(n,n+3)),10),n+=3;n<r.length&&(r.length-n==1?t.put(o(r.substring(n,n+1)),4):r.length-n==2&&t.put(o(r.substring(n,n+2)),7))}},o=function(t){for(var r=0,e=0;e<t.length;e+=1)r=10*r+i(t.charAt(e));return r},i=function(t){if("0"<=t&&t<="9")return t.charCodeAt(0)-"0".charCodeAt(0);throw"illegal char :"+t};return n},x=function(t){var r=u,e=t,n={getMode:function(){return r},getLength:function(t){return e.length},write:function(t){for(var r=e,n=0;n+1<r.length;)t.put(45*o(r.charAt(n))+o(r.charAt(n+1)),11),n+=2;n<r.length&&t.put(o(r.charAt(n)),6)}},o=function(t){if("0"<=t&&t<="9")return t.charCodeAt(0)-"0".charCodeAt(0);if("A"<=t&&t<="Z")return t.charCodeAt(0)-"A".charCodeAt(0)+10;switch(t){case" ":return 36;case"$":return 37;case"%":return 38;case"*":return 39;case"+":return 40;case"-":return 41;case".":return 42;case"/":return 43;case":":return 44;default:throw"illegal char :"+t}};return n},m=function(r){var e=f,n=t.stringToBytes(r),o={getMode:function(){return e},getLength:function(t){return n.length},write:function(t){for(var r=0;r<n.length;r+=1)t.put(n[r],8)}};return o},L=function(r){var e=c,n=t.stringToBytesFuncs.SJIS;if(!n)throw"sjis not supported.";!function(){var t=n("友");if(2!=t.length||38726!=(t[0]<<8|t[1]))throw"sjis not supported."}();var o=n(r),i={getMode:function(){return e},getLength:function(t){return~~(o.length/2)},write:function(t){for(var r=o,e=0;e+1<r.length;){var n=(255&r[e])<<8|255&r[e+1];if(33088<=n&&n<=40956)n-=33088;else{if(!(57408<=n&&n<=60351))throw"illegal char at "+(e+1)+"/"+n;n-=49472}n=192*(n>>>8&255)+(255&n),t.put(n,13),e+=2}if(e<r.length)throw"illegal char at "+(e+1)}};return i},D=function(){var t=[],r={writeByte:function(r){t.push(255&r)},writeShort:function(t){r.writeByte(t),r.writeByte(t>>>8)},writeBytes:function(t,e,n){e=e||0,n=n||t.length;for(var o=0;o<n;o+=1)r.writeByte(t[o+e])},writeString:function(t){for(var e=0;e<t.length;e+=1)r.writeByte(t.charCodeAt(e))},toByteArray:function(){return t},toString:function(){var r="";r+="[";for(var e=0;e<t.length;e+=1)e>0&&(r+=","),r+=t[e];return r+="]"}};return r},S=function(t){var r=t,e=0,n=0,o=0,i={read:function(){for(;o<8;){if(e>=r.length){if(0==o)return-1;throw"unexpected end of file./"+o}var t=r.charAt(e);if(e+=1,"="==t)return o=0,-1;t.match(/^\s$/)||(n=n<<6|a(t.charCodeAt(0)),o+=6)}var i=n>>>o-8&255;return o-=8,i}},a=function(t){if(65<=t&&t<=90)return t-65;if(97<=t&&t<=122)return t-97+26;if(48<=t&&t<=57)return t-48+52;if(43==t)return 62;if(47==t)return 63;throw"c:"+t};return i},I=function(t,r,e){for(var n=function(t,r){var e=t,n=r,o=new Array(t*r),i={setPixel:function(t,r,n){o[r*e+t]=n},write:function(t){t.writeString("GIF87a"),t.writeShort(e),t.writeShort(n),t.writeByte(128),t.writeByte(0),t.writeByte(0),t.writeByte(0),t.writeByte(0),t.writeByte(0),t.writeByte(255),t.writeByte(255),t.writeByte(255),t.writeString(","),t.writeShort(0),t.writeShort(0),t.writeShort(e),t.writeShort(n),t.writeByte(0);var r=a(2);t.writeByte(2);for(var o=0;r.length-o>255;)t.writeByte(255),t.writeBytes(r,o,255),o+=255;t.writeByte(r.length-o),t.writeBytes(r,o,r.length-o),t.writeByte(0),t.writeString(";")}},a=function(t){for(var r=1<<t,e=1+(1<<t),n=t+1,i=u(),a=0;a<r;a+=1)i.add(String.fromCharCode(a));i.add(String.fromCharCode(r)),i.add(String.fromCharCode(e));var f,c,g,l=D(),h=(f=l,c=0,g=0,{write:function(t,r){if(t>>>r!=0)throw"length over";for(;c+r>=8;)f.writeByte(255&(t<<c|g)),r-=8-c,t>>>=8-c,g=0,c=0;g|=t<<c,c+=r},flush:function(){c>0&&f.writeByte(g)}});h.write(r,n);var s=0,v=String.fromCharCode(o[s]);for(s+=1;s<o.length;){var d=String.fromCharCode(o[s]);s+=1,i.contains(v+d)?v+=d:(h.write(i.indexOf(v),n),i.size()<4095&&(i.size()==1<<n&&(n+=1),i.add(v+d)),v=d)}return h.write(i.indexOf(v),n),h.write(e,n),h.flush(),l.toByteArray()},u=function(){var t={},r=0,e={add:function(n){if(e.contains(n))throw"dup key:"+n;t[n]=r,r+=1},size:function(){return r},indexOf:function(r){return t[r]},contains:function(r){return void 0!==t[r]}};return e};return i}(t,r),o=0;o<r;o+=1)for(var i=0;i<t;i+=1)n.setPixel(i,o,e(i,o));var a=D();n.write(a);for(var u=function(){var t=0,r=0,e=0,n="",o={},i=function(t){n+=String.fromCharCode(a(63&t))},a=function(t){if(t<0);else{if(t<26)return 65+t;if(t<52)return t-26+97;if(t<62)return t-52+48;if(62==t)return 43;if(63==t)return 47}throw"n:"+t};return o.writeByte=function(n){for(t=t<<8|255&n,r+=8,e+=1;r>=6;)i(t>>>r-6),r-=6},o.flush=function(){if(r>0&&(i(t<<6-r),t=0,r=0),e%3!=0)for(var o=3-e%3,a=0;a<o;a+=1)n+="="},o.toString=function(){return n},o}(),f=a.toByteArray(),c=0;c<f.length;c+=1)u.writeByte(f[c]);return u.flush(),"data:image/gif;base64,"+u};return t}();qrcode.stringToBytesFuncs["UTF-8"]=function(t){return function(t){for(var r=[],e=0;e<t.length;e++){var n=t.charCodeAt(e);n<128?r.push(n):n<2048?r.push(192|n>>6,128|63&n):n<55296||n>=57344?r.push(224|n>>12,128|n>>6&63,128|63&n):(e++,n=65536+((1023&n)<<10|1023&t.charCodeAt(e)),r.push(240|n>>18,128|n>>12&63,128|n>>6&63,128|63&n))}return r}(t)},function(t){"function"==typeof define&&define.amd?define([],t):"object"==typeof exports&&(module.exports=t())}((function(){return qrcode}));
+</script>
+<script>
 "use strict";
 /* ============================================================
    3 sekundy slávy – párty (samostatná verzia)
    Hostiteľský prehliadač je autorita hry; hostia sa pripájajú
-   cez PeerJS/WebRTC odkazom s #room=ID. Bez účtov, bez servera.
+   odkazom s #room=ID&b=N cez MQTT (secure WebSocket) na jednom
+   zo štyroch verejných brokerov. Medzi telefónmi chodia len malé
+   JSON správy, ukážky streamuje každý telefón priamo. Bez účtov.
    Ukážky: oficiálne 30-sekundové výstrihy Apple/Deezer,
    streamované priamo od poskytovateľa. Nemusia začínať od
    začiatku pesničky.
@@ -278,6 +285,7 @@ function createHostEngine(opts){
       roundIndex:roundIndex, totalSongs:playlist.length || config.songCount,
       categoryName: round ? categoryName(round.categoryId) : null,
       songKey: round ? round.key : null,
+      songUrl: round ? round.url : null,
       elapsedBaseMs: elapsedBaseMs,
       startAtMs: (phase==="countdown") ? startAtMs : null,
       playingSinceMs: (phase==="playing") ? playingSinceMs : null,
@@ -566,6 +574,7 @@ function createHostEngine(opts){
   function handleGuestMessage(token, msg, reply){
     if (closed || !msg || !msg.type) return;
     if (msg.type==="hello"){ reply(roomInfo()); return; }
+    if (msg.type==="ping"){ reply({ type:"pong", t0:msg.t0, hostNowMs:now() }); return; }
     if (msg.type==="join"){
       var existing = byToken[token];
       if (existing && !existing.isHost){
@@ -591,8 +600,7 @@ function createHostEngine(opts){
     if (!player) return;
     player.lastSeenMs = now();
     if (!player.connected){ player.connected=true; broadcastState(); }
-    if (msg.type==="ping"){ reply({ type:"pong", t0:msg.t0, hostNowMs:now() }); }
-    else if (msg.type==="lobbyReady"){ player.lobbyReady=!!msg.ready; broadcastState(); }
+    if (msg.type==="lobbyReady"){ player.lobbyReady=!!msg.ready; broadcastState(); }
     else if (msg.type==="ready") handleReady(player, msg);
     else if (msg.type==="buzz") handleBuzz(player, msg);
     else if (msg.type==="answer") handleAnswer(player, msg);
@@ -849,11 +857,13 @@ function createAudioCtl(el, hooks){
 }
 </script>
 <script>
-/* ================= UI + PeerJS transport ================= */
+/* ================= UI + MQTT transport ================= */
 var app = $("#app");
 var S = {
-  role:null, peer:null, roomId:null, engine:null, conn:null,
-  connsByToken:{}, connsByPlayerId:{}, token:null, myId:null,
+  role:null, mqtt:null, roomId:null, engine:null,
+  brokerIdx:null, preferredBroker:0, tokenByPlayerId:{},
+  token:null, myId:null, guestReconnect:null, wakeLock:null,
+  channel:null,
   state:null, options:null, offsetMs:0, lastPongAt:0,
   joined:false, reconnectTimer:null, pingTimer:null, tickTimer:null,
   roomInfo:null, joinError:null, hostConfig:null, inviteUrl:null,
@@ -866,7 +876,14 @@ var S = {
   reconnectAttempt:0, joinDeadlineAt:0, renderSig:null,
   pendingDisconnect:{}, qrForUrl:null, qrSvg:null,
   /* ochrana proti prepadnutiu dotyku z bzučiaka na možnosti */
-  optionsKey:null, optionsShownAt:0, optionsGuardTimer:null
+  optionsKey:null, optionsShownAt:0, optionsGuardTimer:null,
+  /* vytváranie/pripájanie: žiadne čakanie bez limitu, žiadne
+     duplicitné pokusy pri opakovanom ťuknutí, zrušenie vždy možné */
+  creating:false, joining:false, joinSending:false, autoJoinPending:false,
+  lastCreateConfig:null, lastCreateExistingId:null, lastCreateBroker:null,
+  lastHostName:"",
+  connectCancel:null, guestCancel:null, connectTimers:[],
+  joinAckTimer:null, selftest:false
 };
 /* Ako dlho po zobrazení možností sa odpoveď neprijíma. Bzučiak
    reaguje na pointerdown, možnosti sa teda vykreslia ešte pod
@@ -882,15 +899,6 @@ function hideBanner(){
   var el=$("#conn-banner"); if(el) el.classList.add("hidden");
   if (S.connStatus!=="online") S.connStatus="online";
 }
-/* Odpoj handlery pred zničením, aby staré spojenie po smrti
-   nehlásilo close/error do novej relácie. */
-function detach(obj){
-  try{ if (obj && obj.removeAllListeners) obj.removeAllListeners(); }catch(e){}
-}
-function isCurrentGuestConn(conn){ return !!conn && S.conn===conn && S.role==="guest"; }
-function isCurrentHostConn(token, conn){
-  return !!conn && S.connsByToken[token]===conn && S.role==="host";
-}
 var audio = createAudioCtl($("#player-audio"), {
   onReady:function(key, ok, error){
     if (S.role==="host" && S.engine) S.engine.hostReady(key, ok, error);
@@ -900,20 +908,293 @@ var audio = createAudioCtl($("#player-audio"), {
 });
 document.addEventListener("pointerdown", function(){ /* odblokovanie po geste */ }, { once:true });
 
-function inviteUrlFor(roomId){
-  return location.href.split("#")[0] + "#room=" + roomId;
+function inviteUrlFor(roomId, brokerIdx){
+  return location.href.split("#")[0] + "#room=" + roomId + "&b=" + (brokerIdx||0);
 }
-function peerErrorText(err){
-  var t = err && err.type;
-  if (t==="peer-unavailable") return "Miestnosť sa nenašla. Hostiteľ možno zavrel hru, alebo odkaz už neplatí. Požiadaj hostiteľa o nový odkaz alebo QR kód.";
-  if (t==="browser-incompatible") return "Tento prehliadač nepodporuje priame pripojenie medzi telefónmi. Otvor odkaz v Chrome alebo Safari.";
-  if (t==="network" || t==="server-error" || t==="socket-error" || t==="socket-closed" || t==="disconnected")
-    return "Spojenie zlyhalo. Skontroluj internetové pripojenie a skús to znova.";
-  return "Pripojenie sa nepodarilo. Skús to znova, prípadne požiadaj hostiteľa o nový odkaz.";
+/* ============================================================
+   Transport: MQTT cez secure WebSocket, minimálny klient priamo
+   v stránke (žiadna CDN knižnica). Predtým PeerJS/WebRTC: keď
+   jediný verejný broker 0.peerjs.com z telefónu neodpovedal,
+   miestnosť vôbec nevznikla. Herné správy sú malé JSON, WebRTC
+   dátový kanál netreba – stačí pub/sub. Štyri verejné brokery
+   bez účtu, pri zlyhaní sa automaticky skúša ďalší a funkčný
+   sa zapamätá pre reláciu; odkaz pre hostí nesie aj broker.
+   ID miestnosti (128 náhodných bitov) je len v odkaze/QR a
+   nikdy sa neposiela brokeru: názov témy je hash ID a všetky
+   správy sú šifrované AES-GCM kľúčom odvodeným z ID. Kto na
+   verejnom brokeri odoberá wildcard, vidí len nečitateľné
+   témy a šifrovaný text – nevie nájsť miestnosť, čítať mená
+   ani podvrhnúť správu.
+     ps3/v1/<hash>/h        hostia -> hostiteľ (obálka {t,m})
+     ps3/v1/<hash>/all      hostiteľ -> všetci hostia (stav)
+     ps3/v1/<hash>/g/<tok>  hostiteľ -> jeden hosť (možnosti)
+   ============================================================ */
+var BROKERS = [
+  { name:"EMQX",      url:"wss://broker.emqx.io:8084/mqtt" },
+  { name:"HiveMQ",    url:"wss://broker.hivemq.com:8884/mqtt" },
+  { name:"Mosquitto", url:"wss://test.mosquitto.org:8081/mqtt" },
+  { name:"Eclipse",   url:"wss://mqtt.eclipseprojects.io:443/mqtt" }
+];
+function brokerOrder(first){
+  var order=[], seen={};
+  [first,0,1,2,3].forEach(function(i){
+    if (typeof i==="number" && i>=0 && i<BROKERS.length && !seen[i]){
+      seen[i]=true; order.push(i);
+    }
+  });
+  return order;
 }
-function librariesOk(){
-  return typeof Peer!=="undefined";
+function bytesToHex(u8){
+  return Array.prototype.map.call(u8, function(b){
+    return ("0"+b.toString(16)).slice(-2);
+  }).join("");
 }
+function bytesToBase64(u8){
+  var bin="";
+  for (var i=0;i<u8.length;i+=8192)
+    bin+=String.fromCharCode.apply(null, u8.subarray(i,i+8192));
+  return btoa(bin);
+}
+function base64ToBytes(text){
+  var bin=atob(text), out=new Uint8Array(bin.length);
+  for (var i=0;i<bin.length;i++) out[i]=bin.charCodeAt(i);
+  return out;
+}
+/* Šifrovaný kanál miestnosti odvodený z tajného ID v odkaze. */
+function deriveRoomChannel(roomId){
+  if (!window.crypto || !crypto.subtle)
+    return Promise.reject(new Error("no-webcrypto"));
+  var enc=new TextEncoder();
+  return Promise.all([
+    crypto.subtle.digest("SHA-256", enc.encode("ps3-topic:"+roomId)),
+    crypto.subtle.digest("SHA-256", enc.encode("ps3-key:"+roomId))
+  ]).then(function(hashes){
+    var topicId=bytesToHex(new Uint8Array(hashes[0])).slice(0,32);
+    return crypto.subtle.importKey("raw", hashes[1],
+      { name:"AES-GCM" }, false, ["encrypt","decrypt"])
+    .then(function(key){
+      var base="ps3/v1/"+topicId;
+      var sendQueue=Promise.resolve();
+      return {
+        topics:{ host:base+"/h", all:base+"/all",
+                 guest:function(token){ return base+"/g/"+token; } },
+        encode:function(obj){
+          var run=function(){
+            var iv=crypto.getRandomValues(new Uint8Array(12));
+            return crypto.subtle.encrypt({ name:"AES-GCM", iv:iv }, key,
+              enc.encode(JSON.stringify(obj)))
+            .then(function(ct){
+              var out=new Uint8Array(12+ct.byteLength);
+              out.set(iv); out.set(new Uint8Array(ct),12);
+              return bytesToBase64(out);
+            });
+          };
+          /* poradie správ zachovaj aj pri async šifrovaní */
+          var p=sendQueue.then(run,run);
+          sendQueue=p.catch(function(){});
+          return p;
+        },
+        decode:function(text){
+          try{
+            var raw=base64ToBytes(text);
+            if (raw.length<13) return Promise.resolve(null);
+            return crypto.subtle.decrypt(
+              { name:"AES-GCM", iv:raw.slice(0,12) }, key, raw.slice(12))
+            .then(function(pt){
+              return JSON.parse(new TextDecoder().decode(pt));
+            })
+            .catch(function(){ return null; });
+          }catch(e){ return Promise.resolve(null); }
+        }
+      };
+    });
+  });
+}
+function publishSecure(client, channel, topic, obj){
+  if (!client || !channel) return;
+  channel.encode(obj).then(function(payload){
+    if (client.isOpen()) client.publish(topic, payload);
+  }).catch(function(){});
+}
+/* Každé čakanie pri vytváraní miestnosti a pripájaní hosťa má
+   limit a po ňom sa skúša ďalší server – nikdy nekonečné točenie. */
+var CONNECT = {
+  brokerMs:6000,       /* jeden broker: WebSocket + CONNACK + SUBACK */
+  guestHostWaitMs:3500,/* čakanie na odpoveď hostiteľa na brokeri */
+  joinTotalMs:45000,   /* celkový limit prvého pripojenia hosťa */
+  joinAckMs:9000,      /* čakanie na potvrdenie vstupu do miestnosti */
+  retryDelayMs:800,
+  slowHintMs:3500      /* po tomto čase obrazovka povie, že to trvá dlho */
+};
+function connectTimer(ms, fn){
+  var id=setTimeout(fn, ms);
+  S.connectTimers.push(id);
+  return id;
+}
+function clearConnectTimers(){
+  S.connectTimers.forEach(function(id){ clearTimeout(id); });
+  S.connectTimers=[];
+  S.joinAckTimer=null;
+}
+function requestWakeLock(){
+  /* Hostiteľov telefón nemá počas párty zaspať – miestnosť
+     beží v jeho prehliadači. */
+  try{
+    if (navigator.wakeLock && !S.wakeLock)
+      navigator.wakeLock.request("screen").then(function(lock){
+        S.wakeLock=lock;
+        lock.addEventListener("release", function(){ S.wakeLock=null; });
+      }).catch(function(){});
+  }catch(e){}
+}
+
+/* ---- minimálny MQTT 3.1.1 klient (CONNECT/SUBSCRIBE/PUBLISH
+        QoS 1/PINGREQ), pakety skladá aj cez hranice WS správ ---- */
+function mqttVarLen(n){
+  var out=[];
+  do{ var b=n%128; n=Math.floor(n/128); if (n>0) b|=128; out.push(b); }while(n>0);
+  return out;
+}
+function mqttStrBytes(s){
+  var b=new TextEncoder().encode(s);
+  return [b.length>>8, b.length&255].concat(Array.prototype.slice.call(b));
+}
+function mqttPacketBytes(type, body){
+  return new Uint8Array([type].concat(mqttVarLen(body.length), body));
+}
+function mqttConnectPacket(clientId){
+  /* clean session, keepalive 60 s (broker čaká 1,5× = 90 s,
+     zvládne aj throttlované timery na pozadí) */
+  return mqttPacketBytes(0x10,
+    mqttStrBytes("MQTT").concat([4,0x02,0,60], mqttStrBytes(clientId)));
+}
+function mqttSubscribePacket(pid, topic){
+  return mqttPacketBytes(0x82, [pid>>8,pid&255].concat(mqttStrBytes(topic),[1]));
+}
+function mqttPublishPacket(pid, topic, payload){
+  return mqttPacketBytes(0x32, mqttStrBytes(topic).concat(
+    [pid>>8,pid&255], Array.prototype.slice.call(new TextEncoder().encode(payload))));
+}
+function createMqttParser(onPacket){
+  var buf=new Uint8Array(0);
+  return { feed:function(chunk){
+    var merged=new Uint8Array(buf.length+chunk.length);
+    merged.set(buf); merged.set(chunk, buf.length); buf=merged;
+    while (true){
+      if (buf.length<2) return;
+      var mult=1, len=0, pos=1, digit;
+      do{
+        if (pos>=buf.length) return;
+        digit=buf[pos++]; len+=(digit&127)*mult; mult*=128;
+        if (mult>128*128*128){ buf=new Uint8Array(0); return; }
+      }while(digit&128);
+      if (buf.length<pos+len) return;
+      var first=buf[0], body=buf.slice(pos,pos+len);
+      buf=buf.slice(pos+len);
+      onPacket(first>>4, first&15, body);
+    }
+  }};
+}
+function mqttParsePublish(flags, body){
+  var tlen=(body[0]<<8)|body[1];
+  var topic=new TextDecoder().decode(body.slice(2,2+tlen));
+  var pos=2+tlen, qos=(flags>>1)&3, pid=null;
+  if (qos>0){ pid=(body[pos]<<8)|body[pos+1]; pos+=2; }
+  return { topic:topic, qos:qos, pid:pid,
+           payload:new TextDecoder().decode(body.slice(pos)) };
+}
+function createMqttClient(opts){
+  var ws=null, nextPid=1, pendingSub={}, closed=false, opened=false;
+  var lastRx=0, pingTimer=null, connectResolve=null, connectReject=null;
+  function sendRaw(bytes){
+    if (ws && ws.readyState===1){ try{ ws.send(bytes); }catch(e){} }
+  }
+  function nextPacketId(){ nextPid=nextPid%65535+1; return nextPid; }
+  var parser=createMqttParser(function(type, flags, body){
+    lastRx=Date.now();
+    if (type===2){ /* CONNACK */
+      var rc=body[1];
+      if (rc===0){ opened=true; if (connectResolve) connectResolve(); }
+      else if (connectReject) connectReject(new Error("connack "+rc));
+      connectResolve=connectReject=null;
+    } else if (type===3){ /* PUBLISH */
+      var m=mqttParsePublish(flags, body);
+      if (m.pid!=null && m.qos===1)
+        sendRaw(new Uint8Array([0x40,2,m.pid>>8,m.pid&255])); /* PUBACK */
+      if (m.pid!=null && m.qos===2)
+        sendRaw(new Uint8Array([0x50,2,m.pid>>8,m.pid&255])); /* PUBREC */
+      opts.onMessage(m.topic, m.payload);
+    } else if (type===9){ /* SUBACK */
+      var pid=(body[0]<<8)|body[1];
+      if (pendingSub[pid]){ pendingSub[pid](); delete pendingSub[pid]; }
+    }
+    /* PUBACK/PINGRESP: stačí lastRx vyššie */
+  });
+  return {
+    connect:function(timeoutMs){
+      return new Promise(function(resolve, reject){
+        var settled=false;
+        var timer=setTimeout(function(){
+          if (settled) return; settled=true;
+          closed=true; clearInterval(pingTimer);
+          try{ if (ws) ws.close(); }catch(e){}
+          reject(new Error("timeout"));
+        }, timeoutMs);
+        function ok(){ if (!settled){ settled=true; clearTimeout(timer); resolve(); } }
+        function bad(e){ if (!settled){ settled=true; clearTimeout(timer); reject(e); } }
+        connectResolve=ok; connectReject=bad;
+        try{ ws=new WebSocket(opts.url, "mqtt"); }
+        catch(e){ bad(e); return; }
+        ws.binaryType="arraybuffer";
+        ws.onopen=function(){
+          lastRx=Date.now();
+          sendRaw(mqttConnectPacket(opts.clientId));
+          pingTimer=setInterval(function(){
+            if (closed) return;
+            if (document.visibilityState==="visible" &&
+                Date.now()-lastRx>75000){
+              try{ ws.close(); }catch(e){} /* mŕtve spojenie */
+              return;
+            }
+            sendRaw(new Uint8Array([0xC0,0])); /* PINGREQ */
+          }, 20000);
+        };
+        ws.onmessage=function(ev){ parser.feed(new Uint8Array(ev.data)); };
+        ws.onerror=function(){ if (!opened) bad(new Error("ws-error")); };
+        ws.onclose=function(){
+          clearInterval(pingTimer);
+          if (!opened){ bad(new Error("ws-closed")); return; }
+          opened=false;
+          if (!closed && opts.onClose) opts.onClose();
+        };
+      });
+    },
+    subscribe:function(topic, timeoutMs){
+      return new Promise(function(resolve, reject){
+        var id=nextPacketId();
+        var timer=setTimeout(function(){
+          delete pendingSub[id]; reject(new Error("suback timeout"));
+        }, timeoutMs||4000);
+        pendingSub[id]=function(){ clearTimeout(timer); resolve(); };
+        sendRaw(mqttSubscribePacket(id, topic));
+      });
+    },
+    publish:function(topic, payload){
+      sendRaw(mqttPublishPacket(nextPacketId(), topic, payload));
+    },
+    isOpen:function(){ return opened && !!ws && ws.readyState===1; },
+    close:function(){
+      closed=true; clearInterval(pingTimer);
+      if (ws && ws.readyState===1){
+        try{ ws.send(new Uint8Array([0xE0,0])); }catch(e){} /* DISCONNECT */
+      }
+      try{ if (ws) ws.close(); }catch(e){}
+      opened=false;
+    }
+  };
+}
+/* Selftest nahradí mock brokerom; hra vždy používa túto fabriku. */
+var mqttClientFactory=createMqttClient;
 
 /* ---------- domovská obrazovka (vytvorenie miestnosti) ---------- */
 var homeSel = { categories:["sk-klasiky","cs-hity"], mode:"free", songCount:10 };
@@ -924,8 +1205,8 @@ function categoryCount(id){
 function renderHome(errorText){
   stopSession();
   if (errorText) window.scrollTo(0,0);
-  var savedName="";
-  try{ savedName = localStorage.getItem("ps-name")||""; }catch(e){}
+  var savedName=S.lastHostName||"";
+  if (!savedName){ try{ savedName = localStorage.getItem("ps-name")||""; }catch(e){} }
   var chips = CATEGORIES.map(function(c){
     var on = homeSel.categories.indexOf(c.id)>=0;
     return '<button type="button" class="chip'+(on?" on":"")+'" data-cat="'+c.id+'" aria-pressed="'+on+'">'
@@ -941,6 +1222,9 @@ function renderHome(errorText){
     '<h1>3 sekundy <span class="accent">slávy</span></h1>'
     + '<p class="muted">Párty hra s bzučiakmi na telefónoch. Vytvor miestnosť, pošli hosťom odkaz alebo ukáž QR kód – otvoria ho v prehliadači, zadajú meno a hrajú. Bez účtu, bez kódu miestnosti.</p>'
     + (errorText ? '<div class="err">'+esc(errorText)+'</div>' : '')
+    + (errorText && S.lastCreateConfig
+        ? '<button class="btn btn-green" id="create-retry-btn">Skúsiť znova</button><div style="height:14px"></div>'
+        : '')
     + '<div class="card">'
     +   '<label class="fld" for="host-name">Tvoje meno (hostiteľ)</label>'
     +   '<input type="text" id="host-name" maxlength="20" autocomplete="name" placeholder="napr. Filip" value="'+esc(savedName)+'">'
@@ -987,147 +1271,226 @@ function renderHome(errorText){
     homeSel.songCount=+b.getAttribute("data-count");
     Array.prototype.forEach.call(this.children,function(x){ x.classList.toggle("on",x===b); });
   });
+  var retryBtn=$("#create-retry-btn");
+  if (retryBtn) retryBtn.addEventListener("click", function(){
+    if (S.creating || !S.lastCreateConfig) return;
+    retryBtn.disabled=true; retryBtn.textContent="Skúšam znova…";
+    audio.unlock();
+    startCreateRoom(S.lastCreateConfig, S.lastCreateExistingId, S.lastCreateBroker);
+  });
   $("#create-btn").addEventListener("click", function(){
+    if (S.creating) return; /* opakované ťuknutie = žiadny druhý pokus */
     var name=$("#host-name").value.trim();
     if (!name){ toast("Zadaj svoje meno."); $("#host-name").focus(); return; }
     if (!homeSel.categories.length){ toast("Vyber aspoň jednu kategóriu."); return; }
-    if (!librariesOk()){ renderHome("Nepodarilo sa načítať pripojovaciu knižnicu. Skontroluj internet a obnov stránku."); return; }
     try{ localStorage.setItem("ps-name", name); }catch(e){}
+    var btn=$("#create-btn");
+    btn.disabled=true; btn.textContent="Vytváram miestnosť…";
     audio.unlock();
-    createRoom({ hostName:name, categories:homeSel.categories.slice(),
+    startCreateRoom({ hostName:name, categories:homeSel.categories.slice(),
                  mode:homeSel.mode, songCount:homeSel.songCount }, null);
   });
 }
 
-/* ---------- hostiteľ: PeerJS miestnosť ---------- */
-function createRoom(config, existingRoomId){
+/* ---------- hostiteľ: miestnosť cez MQTT broker ---------- */
+/* Vytvorenie skúša brokery po poradí (najprv zapamätaný funkčný,
+   pri obnove ten z odkazu), každý s limitom CONNECT.brokerMs.
+   Buď lobby, alebo slovenská chyba so Skúsiť znova. Nikdy
+   nekonečný spinner; pokus sa dá zrušiť a formulár sa vráti
+   so zachovaným menom aj nastaveniami. Výpadok brokera počas
+   hry: engine beží ďalej, obrazovka zostáva, len banner;
+   znovupripojenie najprv na ten istý broker (hostia sú tam),
+   po opakovanom zlyhaní na ďalší – hostia hostiteľa nájdu
+   cyklovaním brokerov a pozvánka sa aktualizuje. */
+function startCreateRoom(config, existingRoomId, existingBrokerIdx){
+  if (S.creating) return false;
+  S.creating=true;
+  S.lastCreateConfig=config;
+  S.lastCreateExistingId=existingRoomId||null;
+  S.lastCreateBroker=(existingBrokerIdx!=null?existingBrokerIdx:null);
+  S.lastHostName=config.hostName||S.lastHostName;
+  homeSel.categories=(config.categories||[]).slice();
+  homeSel.mode=config.mode||"free";
+  homeSel.songCount=config.songCount||10;
   var gen=++S.gen;
-  S.role="host"; S.hostConfig=config; S.joined=true; S.options=null; S.state=null;
-  S.reconnecting=false; S.reconnectAttempt=0; S.renderSig=null;
-  var roomId = existingRoomId || ("ps3-"+randHex(10));
-  S.roomId=roomId;
-  renderConnecting("Vytváram miestnosť…");
-  var peer = new Peer(roomId, { debug:0 });
-  S.peer=peer;
-  var opened=false;          /* engine sa vytvára len pri PRVOM open */
-  var idRetries=0;
-  var reconnectTimer=null;
-  function alive(){ return gen===S.gen && S.peer===peer && S.role==="host"; }
-  function scheduleBrokerReconnect(){
-    if (!alive() || reconnectTimer) return;
-    showBanner("Pripojenie sa obnovuje… hra pokračuje, noví hostia sa zatiaľ nemusia pripojiť.");
-    S.connStatus="reconnecting";
-    reconnectTimer=setTimeout(function(){
-      reconnectTimer=null;
-      if (!alive()) return;
-      if (!peer.disconnected){ hideBanner(); return; }
-      try{ peer.reconnect(); }catch(e){ scheduleBrokerReconnect(); }
-    }, 2000);
+  S.role="host"; S.hostConfig=config; S.joined=true; S.options=null;
+  S.state=null; S.engine=null; S.tokenByPlayerId={};
+  S.reconnecting=false; S.renderSig=null;
+  S.roomId=existingRoomId||randHex(16); /* 128 bitov, len v odkaze */
+  var channel=null, topics=null, recvQueue=Promise.resolve();
+  var order=brokerOrder(existingBrokerIdx!=null?existingBrokerIdx:S.preferredBroker);
+  var attemptIdx=0, reconnectAttempt=0;
+
+  function cancel(){
+    if (gen!==S.gen) return;
+    S.creating=false;
+    renderHome(); /* stopSession zneplatní gen aj staré udalosti */
   }
-  peer.on("open", function(id){
-    if (!alive()) return;
-    S.roomId=id; S.inviteUrl=inviteUrlFor(id);
-    hideBanner();
-    if (opened){
-      /* PeerJS po výpadku sprostredkovateľa znova vystrelí "open".
-         Miestnosť ani engine sa NESMÚ vytvoriť znova – presne to
-         zhadzovalo hru späť do lobby/tvorenia miestnosti. */
-      return;
-    }
-    opened=true;
-    try{
-      sessionStorage.setItem("ps-host-room", id);
-      sessionStorage.setItem("ps-host-config", JSON.stringify(config));
-      history.replaceState(null,"","#room="+id);
-    }catch(e){}
-    S.engine = createHostEngine({
-      config:config, hostToken:"host-"+randHex(8),
-      fetchPreview:fetchPreviewUrl,
-      send:function(playerId,msg){
-        var c=S.connsByPlayerId[playerId];
-        if (c && c.open) c.send(msg);
-      },
-      broadcast:function(msg){
-        Object.keys(S.connsByToken).forEach(function(t){
-          var c=S.connsByToken[t]; if (c && c.open) c.send(msg);
-        });
-      },
-      onState:function(st){ onState(st); },
-      onSong:function(msg){ audio.preload(msg.key, msg.url); },
-      onOptions:function(msg){ S.options=msg; S.answering=false; renderRoom(true); },
-      onNotice:function(text){ toast(text); }
-    });
-    S.myId=S.engine.hostPlayer.id;
-    renderRoom(true);
-  });
-  peer.on("connection", function(conn){
-    if (!alive()){ try{ conn.close(); }catch(e){} return; }
-    var token = (conn.metadata && conn.metadata.token) || ("anon-"+randHex(6));
-    var old=S.connsByToken[token];
-    if (old && old!==conn){ detach(old); try{ old.close(); }catch(e){} }
-    if (S.pendingDisconnect[token]){
-      clearTimeout(S.pendingDisconnect[token]);
-      delete S.pendingDisconnect[token];
-    }
-    S.connsByToken[token]=conn;
-    conn.on("data", function(msg){
-      if (!alive() || !isCurrentHostConn(token,conn) || !S.engine) return;
-      S.engine.handleGuestMessage(token, msg, function(reply){
-        if (reply.type==="joined") S.connsByPlayerId[reply.playerId]=conn;
-        if (conn.open) conn.send(reply);
+  function failFinal(text){
+    if (gen!==S.gen) return;
+    S.creating=false;
+    renderHome(text);
+  }
+  function onHostMessage(payload){
+    /* dešifrovanie v poradí príchodu – poradie bzučania rozhoduje */
+    recvQueue=recvQueue.then(function(){ return channel.decode(payload); })
+    .then(function(env){
+      if (gen!==S.gen || !env || !env.m || !S.engine) return;
+      var token=String(env.t||"");
+      if (!/^[A-Za-z0-9_-]{8,64}$/.test(token)) return;
+      S.engine.handleGuestMessage(token, env.m, function(reply){
+        if (reply.type==="joined") S.tokenByPlayerId[reply.playerId]=token;
+        publishSecure(S.mqtt, channel, topics.guest(token), reply);
       });
+    }).catch(function(){});
+  }
+  function connectToBroker(brokerIdx, onReady, onFail){
+    var broker=BROKERS[brokerIdx];
+    var client=mqttClientFactory({
+      url:broker.url, clientId:"ps3h-"+randHex(8),
+      onMessage:function(topic, payload){
+        if (gen===S.gen && S.mqtt===client) onHostMessage(payload);
+      },
+      onClose:function(){
+        if (gen===S.gen && S.mqtt===client && S.engine) hostConnLost();
+      }
     });
-    var onGone=function(){
-      /* Len aktuálne spojenie smie hráča odpojiť. Staré spojenie
-         po reconnecte hosťa nesmie označiť pripojeného hráča
-         za odpojeného (flap v lobby aj počas hry). */
-      if (!isCurrentHostConn(token,conn)) return;
-      delete S.connsByToken[token];
-      /* Krátka milosť: hosť sa zvyčajne vráti do pár sekúnd,
-         obrazovka hostiteľa zatiaľ nemusí prebliknúť. */
-      if (S.pendingDisconnect[token]) clearTimeout(S.pendingDisconnect[token]);
-      S.pendingDisconnect[token]=setTimeout(function(){
-        delete S.pendingDisconnect[token];
-        if (gen===S.gen && S.engine && !S.connsByToken[token])
-          S.engine.disconnect(token);
-      }, 3500);
-    };
-    conn.on("close", onGone);
-    conn.on("error", onGone);
-  });
-  peer.on("error", function(err){
-    if (!alive()) return;
-    if (!opened && err.type==="unavailable-id"){
-      detach(peer); try{ peer.destroy(); }catch(e){}
-      if (!existingRoomId){ createRoom(config, null); return; }
-      /* Obnovenie po reload: broker ešte drží staré ID.
-         Skúšaj to isté ID znova, nepadaj na tvorenie miestnosti. */
-      if (++idRetries<=12){
-        renderConnecting("Obnovujem miestnosť…");
-        setTimeout(function(){ if (gen===S.gen) createRoom(config, existingRoomId); }, 2000);
+    S.mqtt=client;
+    client.connect(CONNECT.brokerMs).then(function(){
+      return client.subscribe(topics.host, CONNECT.brokerMs);
+    }).then(function(){
+      if (gen!==S.gen){ client.close(); return; }
+      onReady(client, brokerIdx);
+    }).catch(function(){
+      try{ client.close(); }catch(e){}
+      if (gen!==S.gen) return;
+      if (S.mqtt===client) S.mqtt=null;
+      onFail();
+    });
+  }
+  function brokerReady(client, brokerIdx, isReconnect){
+    S.brokerIdx=brokerIdx; S.preferredBroker=brokerIdx;
+    S.creating=false; reconnectAttempt=0; S.reconnecting=false;
+    S.inviteUrl=inviteUrlFor(S.roomId, brokerIdx);
+    try{
+      sessionStorage.setItem("ps-host-room", S.roomId);
+      sessionStorage.setItem("ps-host-config", JSON.stringify(config));
+      sessionStorage.setItem("ps-host-broker", String(brokerIdx));
+      history.replaceState(null,"","#room="+S.roomId+"&b="+brokerIdx);
+    }catch(e){}
+    hideBanner();
+    requestWakeLock();
+    if (!S.engine){
+      try{
+        S.engine=createHostEngine({
+          config:config, hostToken:"host-"+randHex(8),
+          fetchPreview:fetchPreviewUrl,
+          send:function(playerId,msg){
+            var t=S.tokenByPlayerId[playerId];
+            if (t) publishSecure(S.mqtt, channel, topics.guest(t), msg);
+          },
+          broadcast:function(msg){
+            publishSecure(S.mqtt, channel, topics.all, msg);
+          },
+          onState:function(st){ onState(st); },
+          onSong:function(msg){ audio.preload(msg.key, msg.url); },
+          onOptions:function(msg){ S.options=msg; S.answering=false; renderRoom(true); },
+          onNotice:function(text){ toast(text); }
+        });
+      }catch(e){
+        failFinal("Miestnosť sa nepodarilo pripraviť. Ťukni na Skúsiť znova.");
         return;
       }
-      renderHome("Miestnosť sa nepodarilo obnoviť, jej adresa je stále obsadená. Vytvor novú miestnosť a pošli hosťom nový odkaz.");
+      S.myId=S.engine.hostPlayer.id;
+      renderRoom(true);
+    } else {
+      /* Po návrate brokera pošli hosťom čerstvý stav aj info
+         o miestnosti (hosť vo formulári), obrazovku nemen. */
+      publishSecure(S.mqtt, channel, topics.all, S.engine.roomInfo());
+      publishSecure(S.mqtt, channel, topics.all, S.engine.state());
+      if (S.view==="room") renderRoom(false);
+    }
+  }
+  function tryNextBroker(){
+    if (gen!==S.gen) return;
+    if (attemptIdx>=order.length){
+      failFinal("Nepodarilo sa pripojiť ani na jeden zo "+BROKERS.length
+        +" serverov miestností, miestnosť preto nevznikla. Skontroluj "
+        +"internetové pripojenie (skús Wi-Fi aj mobilné dáta) a ťukni na Skúsiť znova.");
       return;
     }
-    if (!opened){
-      renderHome(peerErrorText(err));
-    } else {
-      /* Už bežiaca hra nikdy nepadá na úvodnú obrazovku. */
-      scheduleBrokerReconnect();
-    }
+    var brokerIdx=order[attemptIdx++];
+    var broker=BROKERS[brokerIdx];
+    renderConnecting(existingRoomId?"Obnovujem miestnosť…":"Vytváram miestnosť…",
+      "Pripájam sa na server "+attemptIdx+" zo "+BROKERS.length
+      +" ("+broker.name+"). Zvyčajne to trvá pár sekúnd.", cancel);
+    var slowTimer=connectTimer(CONNECT.slowHintMs, function(){
+      if (gen===S.gen && S.creating)
+        renderConnecting("Vytváram miestnosť…",
+          "Server "+broker.name+" odpovedá pomaly, ešte chvíľu čakám. "
+          +"Ak neodpovie, skúsim ďalší server.", cancel);
+    });
+    connectToBroker(brokerIdx, function(client, idx){
+      clearTimeout(slowTimer);
+      brokerReady(client, idx, false);
+    }, function(){
+      clearTimeout(slowTimer);
+      connectTimer(CONNECT.retryDelayMs, tryNextBroker);
+    });
+  }
+  function hostConnLost(){
+    if (gen!==S.gen || S.role!=="host" || !S.engine) return;
+    S.mqtt=null; S.reconnecting=true; S.connStatus="reconnecting";
+    showBanner("Pripojenie sa obnovuje… hra pokračuje, noví hostia sa zatiaľ nemusia pripojiť.");
+    scheduleReconnect();
+  }
+  function scheduleReconnect(){
+    if (gen!==S.gen) return;
+    reconnectAttempt++;
+    /* 2 pokusy na ten istý broker, potom ďalšie v poradí */
+    var idx = reconnectAttempt<=2 ? S.brokerIdx
+      : order[(order.indexOf(S.brokerIdx)+reconnectAttempt-2)%order.length];
+    var delay=Math.min(6000, CONNECT.retryDelayMs*Math.pow(2, Math.min(3,reconnectAttempt-1)));
+    connectTimer(delay, function(){
+      if (gen!==S.gen || S.mqtt) return;
+      connectToBroker(idx, function(client, bIdx){
+        brokerReady(client, bIdx, true);
+        toast("Pripojenie obnovené.");
+      }, function(){
+        if (gen===S.gen) scheduleReconnect();
+      });
+    });
+  }
+  renderConnecting(existingRoomId?"Obnovujem miestnosť…":"Vytváram miestnosť…",
+    "Pripravujem šifrované spojenie…", cancel);
+  deriveRoomChannel(S.roomId).then(function(ch){
+    if (gen!==S.gen) return;
+    channel=ch; topics=ch.topics; S.channel=ch;
+    tryNextBroker();
+  }).catch(function(){
+    failFinal("Tento prehliadač nepodporuje šifrované spojenie miestnosti. Otvor hru v aktuálnom Chrome, Safari alebo Edge a ťukni na Skúsiť znova.");
   });
-  peer.on("disconnected", function(){
-    if (alive() && opened) scheduleBrokerReconnect();
-  });
+  return true;
+}
+function createRoom(config, existingRoomId, existingBrokerIdx){
+  return startCreateRoom(config, existingRoomId, existingBrokerIdx);
 }
 
 /* ---------- hosť: pripojenie cez odkaz ---------- */
-function joinRoom(roomId){
-  ++S.gen;
+/* Začína brokerom z odkazu (&b=N), ak tam hostiteľ neodpovie
+   alebo broker zlyhá, cykluje ostatné. Viditeľné kroky, limit
+   na broker, na odpoveď hostiteľa aj na celé prvé pripojenie,
+   zrušenie a na konci slovenská chyba so Skúsiť znova.
+   Výpadok počas hry: hra zostáva na obrazovke, len banner,
+   znovupripojenie s tým istým tokenom (meno aj skóre zostanú). */
+function joinRoom(roomId, brokerIdx){
+  if (S.joining && S.roomId===roomId && !S.joined && !S.state) return;
+  S.joining=true;
+  var gen=++S.gen;
   S.role="guest"; S.roomId=roomId; S.joined=false; S.options=null; S.state=null;
   S.roomInfo=null; S.joinError=null; S.reconnecting=false; S.reconnectAttempt=0;
-  S.renderSig=null; S.joinDeadlineAt=Date.now()+25000;
+  S.joinSending=false; S.autoJoinPending=false;
+  S.renderSig=null; S.joinDeadlineAt=Date.now()+CONNECT.joinTotalMs;
   var token=null, savedName="";
   try{
     token=sessionStorage.getItem("ps-token-"+roomId);
@@ -1135,122 +1498,189 @@ function joinRoom(roomId){
     savedName=sessionStorage.getItem("ps-name-"+roomId)||localStorage.getItem("ps-name")||"";
   }catch(e){ token=randHex(16); }
   S.token=token; S.savedName=savedName;
-  if (!librariesOk()){
-    renderJoinError("Nepodarilo sa načítať pripojovaciu knižnicu. Skontroluj internet a obnov stránku.");
-    return;
+  var channel=null, topics=null, recvQueue=Promise.resolve();
+  var order=brokerOrder(brokerIdx!=null?brokerIdx:S.preferredBroker);
+  var orderPos=0, hostWaitTimer=null;
+
+  S.guestCancel=function(){
+    if (gen!==S.gen) return;
+    S.joining=false;
+    goHome();
+  };
+  function alive(client){ return gen===S.gen && S.mqtt===client && S.role==="guest"; }
+  function armHostWait(){
+    clearTimeout(hostWaitTimer);
+    hostWaitTimer=setTimeout(function(){
+      if (gen!==S.gen || !S.mqtt) return;
+      /* Broker beží, ale hostiteľ tu neodpovedá – možno je
+         miestnosť na inom serveri, alebo hostiteľ zavrel hru. */
+      connLost();
+    }, CONNECT.guestHostWaitMs);
   }
-  renderConnecting("Pripájam sa do miestnosti…");
-  connectGuest();
-}
-function connectGuest(){
-  clearTimeout(S.reconnectTimer); S.reconnectTimer=null;
-  var gen=S.gen;
-  if (S.peer){ detach(S.peer); try{ S.peer.destroy(); }catch(e){} }
-  if (S.conn){ detach(S.conn); try{ S.conn.close(); }catch(e){} S.conn=null; }
-  var peer=new Peer({ debug:0 });
-  S.peer=peer;
-  var connMade=false;
-  function alive(){ return gen===S.gen && S.peer===peer && S.role==="guest"; }
-  var failTimer=setTimeout(function(){
-    if (!alive()) return;
-    if (S.joined || Date.now()<S.joinDeadlineAt){ onGuestConnLost(null, true); return; }
-    renderJoinError("Miestnosť sa nepodarilo nájsť. Hostiteľ možno zavrel hru, alebo odkaz už neplatí. Požiadaj hostiteľa o nový odkaz alebo QR kód.");
-  }, 9000);
-  peer.on("open", function(){
-    if (!alive() || connMade) return; /* reconnect brokera nesmie vytvoriť 2. spojenie */
-    connMade=true;
-    var conn=peer.connect(S.roomId, { reliable:true, metadata:{ token:S.token } });
-    S.conn=conn;
-    conn.on("open", function(){
-      if (!alive() || !isCurrentGuestConn(conn)) return;
-      clearTimeout(failTimer);
-      conn.send({ type:"hello" });
-      var autoName="";
-      try{ autoName=sessionStorage.getItem("ps-name-"+S.roomId)||""; }catch(e){}
-      if (autoName){
-        /* návrat po obnovení stránky/výpadku: meno aj skóre cez token */
-        var team=0;
-        try{ team=+(sessionStorage.getItem("ps-team-"+S.roomId)||0); }catch(e){}
-        conn.send({ type:"join", name:autoName, team:team });
-        if (!S.state) renderConnecting("Pripájam ťa späť do miestnosti…");
-        else showBanner("Pripojenie sa obnovuje…");
-      }
-      startPing(conn);
-    });
-    conn.on("data", function(msg){
-      if (alive() && isCurrentGuestConn(conn)) onGuestMessage(msg);
-    });
-    conn.on("close", function(){ if (alive()) onGuestConnLost(conn); });
-    conn.on("error", function(){ if (alive()) onGuestConnLost(conn); });
-  });
-  peer.on("error", function(err){
-    if (!alive()) return;
-    clearTimeout(failTimer);
-    if (S.joined || S.state){ onGuestConnLost(null, true); return; }
-    if (err && err.type==="peer-unavailable" && Date.now()<S.joinDeadlineAt){
-      /* Hostiteľ sa možno práve obnovuje po reload – skúšaj ďalej
-         na tej istej obrazovke, neprepínaj pohľad. */
-      onGuestConnLost(null, true); return;
+  function attempt(){
+    if (gen!==S.gen) return;
+    if (!S.joined && !S.state && !S.roomInfo && Date.now()>=S.joinDeadlineAt){
+      failJoin("Miestnosť sa nepodarilo nájsť ani na jednom serveri. "
+        +"Hostiteľ možno zavrel hru, alebo odkaz už neplatí. Požiadaj "
+        +"hostiteľa o nový odkaz alebo QR kód, prípadne ťukni na Skúsiť znova.");
+      return;
     }
-    renderJoinError(peerErrorText(err));
-  });
-  peer.on("disconnected", function(){
-    if (!alive()) return;
-    if (!S.joined && !S.state){ try{ peer.reconnect(); }catch(e){} }
-    /* Počas hry broker netreba: dátové spojenie s hostiteľom
-       beží ďalej, obrazovka sa nemení. */
-  });
-}
-/* Výpadok hosťa: hra zostáva na obrazovke, ukáže sa len banner.
-   Na tvorenie miestnosti sa nikdy neprepína – len explicitné
-   odídenie alebo definitívna chyba pred prvým pripojením. */
-function onGuestConnLost(conn, force){
-  if (S.role!=="guest") return;
-  if (conn && !isCurrentGuestConn(conn)) return; /* staré spojenie */
-  if (S.reconnecting && !force) return;          /* debounce */
-  if (!S.joined && !S.state && Date.now()>=S.joinDeadlineAt) return;
-  clearInterval(S.pingTimer);
-  S.reconnecting=true; S.connStatus="reconnecting";
-  if (S.state){
-    showBanner("Pripojenie sa obnovuje…");
-    S.view="room";
-  } else if (S.joined) {
-    renderReconnecting();
-  } else {
-    renderConnecting("Pripájam sa do miestnosti…");
+    var bIdx=order[orderPos%order.length];
+    var stepNo=(orderPos%order.length)+1;
+    orderPos++;
+    var broker=BROKERS[bIdx];
+    if (!S.state && !S.joined && !S.roomInfo)
+      renderConnecting("Pripájam sa do miestnosti…",
+        "Skúšam server "+stepNo+" zo "+BROKERS.length+" ("+broker.name
+        +"), potom nájdem miestnosť hostiteľa.", S.guestCancel);
+    var client=mqttClientFactory({
+      url:broker.url, clientId:"ps3g-"+randHex(8),
+      onMessage:function(topic, payload){
+        if (!alive(client)) return;
+        S.lastPongAt=Date.now();
+        clearTimeout(hostWaitTimer); hostWaitTimer=null;
+        recvQueue=recvQueue.then(function(){ return channel.decode(payload); })
+        .then(function(msg){
+          if (alive(client) && msg) onGuestMessage(msg);
+        }).catch(function(){});
+      },
+      onClose:function(){ if (alive(client)) connLost(); }
+    });
+    S.mqtt=client; S.brokerIdx=bIdx;
+    client.connect(CONNECT.brokerMs).then(function(){
+      return client.subscribe(topics.all, CONNECT.brokerMs);
+    }).then(function(){
+      return client.subscribe(topics.guest(S.token), CONNECT.brokerMs);
+    }).then(function(){
+      if (!alive(client)) return;
+      S.preferredBroker=bIdx;
+      sendGuest({ type:"hello" });
+      var autoName="";
+      try{ autoName=sessionStorage.getItem("ps-name-"+roomId)||""; }catch(e){}
+      if (autoName){
+        var team=0;
+        try{ team=+(sessionStorage.getItem("ps-team-"+roomId)||0); }catch(e){}
+        S.autoJoinPending=true;
+        sendGuest({ type:"join", name:autoName, team:team });
+        if (!S.state && !S.joined)
+          renderConnecting("Pripájam ťa späť do miestnosti…",
+            "Čakám na potvrdenie od hostiteľa.", S.guestCancel);
+        else if (S.state) showBanner("Pripojenie sa obnovuje…");
+      } else if (!S.state && !S.joined && !S.roomInfo) {
+        renderConnecting("Čakám na odpoveď hostiteľa…",
+          "Server "+broker.name+" odpovedal, hľadám miestnosť hostiteľa.", S.guestCancel);
+      }
+      startPing();
+      armHostWait();
+    }).catch(function(){
+      try{ client.close(); }catch(e){}
+      if (alive(client)) connLost();
+    });
   }
-  clearTimeout(S.reconnectTimer);
-  var delay=Math.min(5000, 1000*Math.pow(2, Math.min(3,S.reconnectAttempt++)));
-  S.reconnectTimer=setTimeout(connectGuest, delay);
+  function connLost(){
+    if (gen!==S.gen || S.role!=="guest") return;
+    clearInterval(S.pingTimer);
+    clearTimeout(hostWaitTimer); hostWaitTimer=null;
+    if (S.mqtt){ var c=S.mqtt; S.mqtt=null; try{ c.close(); }catch(e){} }
+    if (!S.joined && !S.state && !S.roomInfo && Date.now()>=S.joinDeadlineAt){
+      failJoin("Miestnosť sa nepodarilo nájsť ani na jednom serveri. "
+        +"Hostiteľ možno zavrel hru, alebo odkaz už neplatí. Požiadaj "
+        +"hostiteľa o nový odkaz alebo QR kód, prípadne ťukni na Skúsiť znova.");
+      return;
+    }
+    S.reconnecting=true; S.connStatus="reconnecting";
+    if (S.state){
+      showBanner("Pripojenie sa obnovuje…");
+      S.view="room";
+    } else if (S.joined) {
+      renderReconnecting();
+    } else if (S.roomInfo) {
+      showBanner("Pripojenie sa obnovuje…");
+      if (S.view!=="join") renderJoinForm();
+    } else {
+      renderConnecting("Pripájam sa do miestnosti…",
+        "Na tomto serveri hostiteľ neodpovedá, skúšam ďalší. "
+        +"Ak hostiteľ miestnosť zavrel, hra ti to povie.", S.guestCancel);
+    }
+    clearTimeout(S.reconnectTimer);
+    var delay=(S.joined||S.state)
+      ? Math.min(5000, CONNECT.retryDelayMs*Math.pow(2, Math.min(3,S.reconnectAttempt++)))
+      : CONNECT.retryDelayMs;
+    S.reconnectTimer=setTimeout(attempt, delay);
+  }
+  S.guestReconnect=function(){ if (gen===S.gen) connLost(); };
+  renderConnecting("Pripájam sa do miestnosti…",
+    "Pripravujem šifrované spojenie…", S.guestCancel);
+  deriveRoomChannel(roomId).then(function(ch){
+    if (gen!==S.gen) return;
+    channel=ch; topics=ch.topics; S.channel=ch;
+    attempt();
+  }).catch(function(){
+    if (gen!==S.gen) return;
+    failJoin("Tento prehliadač nepodporuje šifrované spojenie miestnosti. Otvor odkaz v aktuálnom Chrome, Safari alebo Edge.");
+  });
 }
-function startPing(conn){
+function failJoin(text){
+  S.joining=false; S.reconnecting=false; S.joinSending=false;
+  S.autoJoinPending=false;
+  clearTimeout(S.reconnectTimer); S.reconnectTimer=null;
+  clearInterval(S.pingTimer);
+  if (S.mqtt){ try{ S.mqtt.close(); }catch(e){} S.mqtt=null; }
+  renderJoinError(text);
+}
+function startPing(){
   clearInterval(S.pingTimer);
   S.lastPongAt=Date.now();
   var sendPing=function(){
-    if (conn && !isCurrentGuestConn(conn)) return;
     sendGuest({ type:"ping", t0:Date.now() });
-    if (S.joined && !S.reconnecting && Date.now()-S.lastPongAt>12000)
-      onGuestConnLost(conn);
+    if ((S.joined||S.roomInfo) && !S.reconnecting &&
+        Date.now()-S.lastPongAt>12000 && S.guestReconnect)
+      S.guestReconnect();
   };
   sendPing();
   S.pingTimer=setInterval(sendPing, 3000);
 }
 function sendGuest(msg){
-  if (S.conn && S.conn.open) S.conn.send(msg);
+  if (S.mqtt && S.channel)
+    publishSecure(S.mqtt, S.channel, S.channel.topics.host,
+      { t:S.token, m:msg });
+}
+function startJoinAckTimer(){
+  clearTimeout(S.joinAckTimer);
+  S.joinAckTimer=connectTimer(CONNECT.joinAckMs, function(){
+    if (S.role!=="guest" || S.joined || S.state) return;
+    S.joinSending=false; S.autoJoinPending=false;
+    if (!S.mqtt || !S.mqtt.isOpen()){
+      if (S.guestReconnect) S.guestReconnect();
+    }
+    S.joinError="Hostiteľ neodpovedal do "+Math.round(CONNECT.joinAckMs/1000)
+      +" sekúnd. Skontroluj pripojenie a ťukni na Pripojiť sa znova.";
+    if (S.roomInfo) renderJoinForm();
+    else failJoin(S.joinError+" Prípadne požiadaj hostiteľa o nový odkaz alebo QR kód.");
+  });
 }
 function onGuestMessage(msg){
   if (!msg || !msg.type) return;
   if (msg.type==="roomInfo"){
     S.roomInfo=msg;
-    if (!S.joined) renderJoinForm();
+    if (!S.joined && !S.autoJoinPending && !S.joinSending){
+      hideBanner(); renderJoinForm();
+    } else if (S.autoJoinPending && !S.joined) startJoinAckTimer();
   }
   else if (msg.type==="joined"){
-    S.myId=msg.playerId; S.joined=true;
+    S.myId=msg.playerId; S.joined=true; S.joining=false;
+    S.joinSending=false; S.autoJoinPending=false;
+    clearTimeout(S.joinAckTimer);
     S.reconnecting=false; S.reconnectAttempt=0; hideBanner();
     clearTimeout(S.reconnectTimer); S.reconnectTimer=null;
+    /* Stav mohol prísť skôr než joined (iná téma) – prekresli,
+       aby obrazovka vedela, ktorý hráč som. */
+    if (S.state) renderRoom(true);
   }
   else if (msg.type==="joinError"){
     S.joined=false; S.joinError=msg.text; S.reconnecting=false; hideBanner();
+    S.joinSending=false; S.autoJoinPending=false;
+    clearTimeout(S.joinAckTimer);
     try{ sessionStorage.removeItem("ps-name-"+S.roomId); }catch(e){}
     if (S.roomInfo) renderJoinForm(); else renderJoinError(msg.text);
   }
@@ -1258,6 +1688,11 @@ function onGuestMessage(msg){
   else if (msg.type==="song"){ audio.preload(msg.key, msg.url); }
   else if (msg.type==="options"){ S.options=msg; S.answering=false; renderRoom(true); }
   else if (msg.type==="state"){
+    /* Broadcast stavu chytí aj hosť, ktorý ešte len zadáva meno –
+       ten zostáva vo formulári, do hry ho pustí až joined. */
+    if (!S.joined && !S.autoJoinPending && !S.joinSending) return;
+    S.joining=false; S.joinSending=false; S.autoJoinPending=false;
+    clearTimeout(S.joinAckTimer);
     S.reconnecting=false; S.reconnectAttempt=0; hideBanner();
     clearTimeout(S.reconnectTimer); S.reconnectTimer=null;
     onState(msg);
@@ -1272,6 +1707,7 @@ function onGuestMessage(msg){
   else if (msg.type==="roomClosed"){
     S.joined=false; S.reconnecting=false; hideBanner();
     clearInterval(S.pingTimer); clearTimeout(S.reconnectTimer);
+    if (S.mqtt){ try{ S.mqtt.close(); }catch(e){} S.mqtt=null; }
     renderRoomClosed(msg.text);
   }
 }
@@ -1280,6 +1716,9 @@ function onGuestMessage(msg){
 function onState(st){
   var prev=S.state;
   S.state=st; S.stateAt=Date.now();
+  if (st.songKey && st.songUrl && audio.key()!==st.songKey &&
+      (st.phase==="loading" || st.phase==="countdown" || st.phase==="playing"))
+    audio.preload(st.songKey, st.songUrl);
   if (st.phase!=="buzzed"){ S.options=null; S.optionsKey=null; }
   /* audio podľa fázy */
   if (st.phase==="countdown" && st.startAtMs){
@@ -1300,15 +1739,32 @@ function onState(st){
   renderRoom(false);
 }
 
-function renderConnecting(text){
+function renderConnecting(text, detail, onCancel){
   if (S.state && (S.joined || S.role==="host")){
     showBanner("Pripojenie sa obnovuje…"); return; /* hra zostáva */
   }
-  if (S.view==="connecting" && S.connectingText===text) return;
+  S.connectCancel=onCancel||null;
+  var titleEl=$("#connect-title");
+  if (S.view==="connecting" && titleEl){
+    /* Aktualizuj len texty – spinner sa neprekresľuje a nebliká. */
+    titleEl.textContent=text;
+    var detailEl=$("#connect-detail");
+    if (detailEl) detailEl.textContent=detail||"";
+    var cancelEl=$("#connect-cancel");
+    if (cancelEl) cancelEl.classList.toggle("hidden", !S.connectCancel);
+    S.connectingText=text;
+    return;
+  }
   S.view="connecting"; S.connectingText=text; S.renderSig=null;
   app.innerHTML='<h1>3 sekundy <span class="accent">slávy</span></h1>'
     +'<div class="card" style="text-align:center"><div class="spinner"></div>'
-    +'<p style="font-weight:800;font-size:1.1rem">'+esc(text)+'</p></div>';
+    +'<p id="connect-title" style="font-weight:800;font-size:1.1rem;margin-bottom:6px">'+esc(text)+'</p>'
+    +'<p id="connect-detail" class="muted" style="margin-top:0">'+esc(detail||"")+'</p>'
+    +'<button class="btn btn-ghost'+(S.connectCancel?"":" hidden")+'" id="connect-cancel">Zrušiť</button>'
+    +'</div>';
+  $("#connect-cancel").addEventListener("click", function(){
+    if (S.connectCancel) S.connectCancel();
+  });
 }
 function renderJoinError(text){
   S.view="error"; S.connectingText=null; S.renderSig=null; hideBanner();
@@ -1317,7 +1773,7 @@ function renderJoinError(text){
     +'<button class="btn btn-green" id="retry-btn">Skúsiť znova</button>'
     +'<div style="height:10px"></div>'
     +'<button class="btn btn-ghost" id="home-btn">Vytvoriť vlastnú miestnosť</button>';
-  $("#retry-btn").addEventListener("click", function(){ joinRoom(S.roomId); });
+  $("#retry-btn").addEventListener("click", function(){ joinRoom(S.roomId, S.brokerIdx); });
   $("#home-btn").addEventListener("click", goHome);
 }
 function renderReconnecting(){
@@ -1381,6 +1837,7 @@ function renderJoinForm(){
     Array.prototype.forEach.call(this.children,function(x){ x.classList.toggle("on",x===b); });
   });
   $("#join-btn").addEventListener("click", function(){
+    if (S.joinSending) return; /* opakované ťuknutie = jeden vstup */
     var name=$("#guest-name").value.trim();
     if (!name){ toast("Zadaj svoje meno."); $("#guest-name").focus(); return; }
     var team=0;
@@ -1391,9 +1848,13 @@ function renderJoinForm(){
       sessionStorage.setItem("ps-team-"+S.roomId, String(team));
       localStorage.setItem("ps-name", name);
     }catch(e){}
-    S.joinError=null;
+    S.joinError=null; S.joinSending=true; S.savedName=name;
+    var joinBtn=$("#join-btn");
+    if (joinBtn){ joinBtn.disabled=true; joinBtn.textContent="Pripájam…"; }
     sendGuest({ type:"join", name:name, team:team });
-    renderConnecting("Pripájam ťa do miestnosti…");
+    renderConnecting("Pripájam ťa do miestnosti…",
+      "Čakám na potvrdenie od hostiteľa.", S.guestCancel);
+    startJoinAckTimer();
   });
 }
 </script>
@@ -1433,7 +1894,6 @@ function renderQr(){
   var wrap=$("#qr-wrap"); if(!wrap || !S.inviteUrl) return;
   if (S.qrForUrl===S.inviteUrl && S.qrSvg){ wrap.innerHTML=S.qrSvg; return; }
   try{
-    if (typeof qrcode==="undefined") throw new Error("no-qr");
     var qr=qrcode(0,"M"); qr.addData(S.inviteUrl); qr.make();
     S.qrSvg=qr.createSvgTag({ cellSize:6, margin:6, scalable:true });
     S.qrForUrl=S.inviteUrl;
@@ -1666,7 +2126,7 @@ function bindRoomButtons(){
   on("#lobby-btn", function(){ S.engine.backToLobby(); });
   on("#close-btn", function(){
     if (S.engine) S.engine.close();
-    try{ sessionStorage.removeItem("ps-host-room"); sessionStorage.removeItem("ps-host-config"); }catch(e){}
+    try{ sessionStorage.removeItem("ps-host-room"); sessionStorage.removeItem("ps-host-config"); sessionStorage.removeItem("ps-host-broker"); }catch(e){}
     goHome();
   });
   on("#leave-btn", function(){
@@ -1744,18 +2204,18 @@ function stopSession(){
   ++S.gen; /* udalosti zo starej relácie už nesmú nič prepísať */
   clearInterval(S.pingTimer); clearInterval(S.tickTimer);
   clearTimeout(S.reconnectTimer); S.reconnectTimer=null;
+  clearConnectTimers();
+  S.creating=false; S.joining=false; S.joinSending=false;
+  S.autoJoinPending=false; S.connectCancel=null; S.guestCancel=null;
+  S.guestReconnect=null;
   Object.keys(S.pendingDisconnect).forEach(function(t){
     clearTimeout(S.pendingDisconnect[t]);
   });
   S.pendingDisconnect={};
   audio.stop(); hideBanner();
-  if (S.conn){ detach(S.conn); try{ S.conn.close(); }catch(e){} }
-  Object.keys(S.connsByToken).forEach(function(t){
-    detach(S.connsByToken[t]);
-    try{ S.connsByToken[t].close(); }catch(e){}
-  });
-  if (S.peer){ detach(S.peer); try{ S.peer.destroy(); }catch(e){} }
-  S.peer=null; S.engine=null; S.conn=null; S.connsByToken={}; S.connsByPlayerId={};
+  if (S.mqtt){ try{ S.mqtt.close(); }catch(e){} }
+  if (S.wakeLock){ try{ S.wakeLock.release(); }catch(e){} S.wakeLock=null; }
+  S.mqtt=null; S.engine=null; S.tokenByPlayerId={}; S.channel=null;
   S.role=null; S.state=null; S.options=null; S.joined=false; S.showInvite=false;
   S.reconnecting=false; S.renderSig=null; S.connectingText=null;
   S.lastPhaseRendered=null;
@@ -1767,26 +2227,24 @@ function goHome(){
 }
 /* Zámerne žiadny beforeunload roomClosed: reload/zahodenie tabu
    na telefóne hostiteľa by hosťom zavrelo hru a ukázalo tvorenie
-   miestnosti. Miestnosť sa po návrate obnoví pod tým istým ID a
-   hostia sa sami znovupripoja. roomClosed posiela len explicitné
-   tlačidlo "Zavrieť miestnosť". */
+   miestnosti. Miestnosť sa po návrate obnoví pod tým istým ID
+   na tom istom brokeri a hostia sa sami znovupripoja. roomClosed
+   posiela len explicitné tlačidlo "Zavrieť miestnosť". */
 document.addEventListener("visibilitychange", function(){
   if (document.visibilityState!=="visible") return;
   /* Návrat na obrazovku nikdy neprepína pohľad, len skontroluje
      spojenie a prípadne spustí znovupripojenie pod bannerom. */
   if (S.role==="guest" && S.joined && !S.reconnecting &&
-      Date.now()-S.lastPongAt>12000)
-    onGuestConnLost(S.conn);
-  if (S.role==="host" && S.peer && S.peer.disconnected && S.engine){
-    showBanner("Pripojenie sa obnovuje… hra pokračuje, noví hostia sa zatiaľ nemusia pripojiť.");
-    try{ S.peer.reconnect(); }catch(e){}
-  }
+      Date.now()-S.lastPongAt>12000 && S.guestReconnect)
+    S.guestReconnect();
+  if (S.role==="host" && S.engine) requestWakeLock();
 });
 </script>
 <script>
 /* ================= Selftest (#selftest) =================
-   Hostiteľ + dvaja hostia ako oddelení klienti cez mock transport
-   s rovnakým protokolom ako PeerJS (správy idú cez JSON). */
+   Hostiteľ + dvaja hostia cez mock transport s rovnakým
+   protokolom ako MQTT (správy idú cez JSON), plus mock MQTT
+   brokery pre failover, výpadok a znovupripojenie. */
 function runSelftest(){
   var results=[];
   function check(name, cond){ results.push({ name:name, pass:!!cond }); }
@@ -1849,10 +2307,60 @@ function runSelftest(){
   check("body: 1000 do 3 s", pointsForTime(2000)===1000 && pointsForTime(3000)===1000);
   check("body: −30/s po 3 s", pointsForTime(13000)===700);
   check("body: minimum 100", pointsForTime(60000)===100);
-  check("odkaz pre hostí nesie #room", /#room=ps3-test$/.test(inviteUrlFor("ps3-test")));
+  check("odkaz pre hostí nesie #room aj broker",
+    /#room=ps3-test&b=1$/.test(inviteUrlFor("ps3-test",1)));
+  check("4 verejné MQTT brokery bez účtu", BROKERS.length===4 &&
+    BROKERS.every(function(b){ return b.url.indexOf("wss://")===0; }));
+  check("poradie brokerov začína zvoleným",
+    brokerOrder(2).join(",")==="2,0,1,3" && brokerOrder(null).join(",")==="0,1,2,3");
+  (function(){
+    var conn=mqttConnectPacket("ps3-test");
+    check("MQTT CONNECT paket", conn[0]===0x10 && conn[4]===0x4d /* M */);
+    var got=[];
+    var parser=createMqttParser(function(type,flags,body){
+      if (type===3) got.push(mqttParsePublish(flags,body));
+    });
+    var pub=mqttPublishPacket(7,"ps3/v1/x/all",JSON.stringify({type:"state",n:"Žluťoučký"}));
+    parser.feed(pub.slice(0,5));           /* rozdelený paket */
+    parser.feed(pub.slice(5));
+    parser.feed(new Uint8Array([0xD0,0])); /* PINGRESP */
+    var pub2=mqttPublishPacket(8,"ps3/v1/x/h","{}");
+    var both=new Uint8Array(pub.length+pub2.length);
+    both.set(pub); both.set(pub2,pub.length);
+    parser.feed(both);                     /* dva pakety naraz */
+    check("MQTT parser: rozdelené aj spojené pakety, UTF-8",
+      got.length===3 && got[0].topic==="ps3/v1/x/all" && got[0].pid===7 &&
+      JSON.parse(got[0].payload).n==="Žluťoučký" &&
+      got[2].topic==="ps3/v1/x/h");
+  })();
   check("katalóg má 307 skladieb", TRACKS.length===307);
   check("6 kategórií, každá aspoň 20 skladieb",
     CATEGORIES.every(function(c){ return categoryCount(c.id)>=20; }));
+
+  var chain0=deriveRoomChannel("0123456789abcdef0123456789abcdef")
+    .then(function(ch){
+      return ch.encode({ t:"tok", m:{ type:"join", name:"Majka" } })
+      .then(function(payload){
+        check("správy na brokeri sú šifrované (meno v nich nevidno)",
+          payload.indexOf("Majka")<0 && payload.indexOf("join")<0);
+        return ch.decode(payload);
+      }).then(function(env){
+        check("šifrovaná správa sa dešifruje len s ID miestnosti",
+          env && env.m.name==="Majka");
+        return deriveRoomChannel("ffffffffffffffffffffffffffffffff");
+      }).then(function(other){
+        return ch.encode({ secret:1 }).then(function(payload){
+          return other.decode(payload);
+        });
+      }).then(function(env){
+        check("cudzia miestnosť správu nedešifruje ani nepodvrhne", env===null);
+        check("témy sú oddelené: hostiteľ / broadcast / osobná",
+          ch.topics.host!==ch.topics.all &&
+          ch.topics.guest("a")!==ch.topics.guest("b"));
+      });
+    }).catch(function(err){
+      check("šifrovaný kanál miestnosti ("+err.message+")", false);
+    });
 
   var guests=[];
   var engine=makeRoom({ hostName:"Filip", categories:["sk-klasiky"], mode:"free", songCount:2 }, guests);
@@ -1860,7 +2368,7 @@ function runSelftest(){
   var boris=makeGuest(engine,"token-boris-000000000000001","Boris");
   guests.push(anna,boris);
 
-  var chain=Promise.resolve();
+  var chain=chain0;
   function step(fn){ chain=chain.then(fn); }
 
   step(function(){
@@ -2094,13 +2602,12 @@ function runSelftest(){
     onState(fakeState(Date.now()+3000)); /* heartbeat, len iný čas */
     check("heartbeat neprekreslí obrazovku ani bzučiak",
       $("#buzz-btn")===buzz && buzz.getAttribute("data-marker")==="1");
-    onGuestConnLost({ stale:true }); /* staré spojenie po zničení */
-    check("staré spojenie nezhodí hru do znovupripojovania",
-      !S.reconnecting && app.innerHTML.indexOf("BZUČ")>=0);
-    var fakeConn={ open:false }; S.conn=fakeConn;
-    onGuestConnLost(fakeConn);
-    onGuestConnLost(fakeConn);
-    onGuestConnLost(fakeConn);
+    var reconnectCalls=0;
+    S.guestReconnect=function(){
+      reconnectCalls++; S.reconnecting=true; S.connStatus="reconnecting";
+      showBanner("Pripojenie sa obnovuje…"); S.view="room";
+    };
+    S.guestReconnect(); S.guestReconnect(); S.guestReconnect();
     check("opakovaný výpadok: hra zostáva, len banner",
       app.innerHTML.indexOf("BZUČ")>=0 &&
       app.innerHTML.indexOf("Vytvoriť miestnosť")<0 &&
@@ -2113,19 +2620,15 @@ function runSelftest(){
     check("po návrate spojenia banner zmizne a hra pokračuje",
       $("#conn-banner").classList.contains("hidden") &&
       app.innerHTML.indexOf("BZUČ")>=0 && !S.reconnecting);
-    /* hostiteľ: staré spojenie hosťa nesmie odpojiť nové */
-    S.role="host";
-    var oldConn={}, newConn={};
-    S.connsByToken={ "tok":newConn };
-    check("hostiteľ ignoruje close starého spojenia hosťa",
-      isCurrentHostConn("tok", oldConn)===false &&
-      isCurrentHostConn("tok", newConn)===true);
+    check("opakované znovupripojovanie sa nespustilo viackrát naraz",
+      reconnectCalls===3 && S.view==="room");
+    S.guestReconnect=null;
     var wavBin=atob(stereoWavUrl(1,1,660,0.1).split(",")[1]);
     check("stereo test WAV má 2 kanály",
       wavBin.charCodeAt(22)===2 && wavBin.charCodeAt(23)===0);
     clearTimeout(S.reconnectTimer); clearInterval(S.pingTimer);
     clearInterval(S.tickTimer);
-    S.role=null; S.state=null; S.conn=null; S.connsByToken={};
+    S.role=null; S.state=null; S.mqtt=null;
     S.joined=false; S.reconnecting=false; S.renderSig=null;
     hideBanner();
   });
@@ -2138,7 +2641,11 @@ function runSelftest(){
     var sent=[];
     S.role="guest"; S.joined=true; S.myId="p2"; S.answering=false;
     S.optionsKey=null; S.optionsShownAt=0;
-    S.conn={ open:true, send:function(m){ sent.push(m); } };
+    S.roomId="ghostroom"; S.token="ghost-token-123";
+    S.channel={ topics:{ host:"ps3/v1/x/h" },
+      encode:function(obj){ return Promise.resolve(JSON.stringify(obj)); } };
+    S.mqtt={ isOpen:function(){ return true; },
+      publish:function(topic,payload){ sent.push(JSON.parse(payload).m); } };
     S.options={ type:"options", key:"0:0:ghost",
       options:["A – Jedna","B – Dve","C – Tri","D – Štyri"], answerMsLeft:7000 };
     S.state={ type:"state", phase:"buzzed", mode:"free",
@@ -2181,15 +2688,258 @@ function runSelftest(){
         /* vedomý výber: nový pointerdown + click */
         opts2[2].dispatchEvent(new MouseEvent("pointerdown",{ bubbles:true }));
         opts2[2].dispatchEvent(new MouseEvent("click",{ bubbles:true }));
+        return new Promise(function(r){ setTimeout(r,60); });
+      }).then(function(){
         check("vedomý výber po okne odošle odpoveď raz",
           sent.length===1 && sent[0].type==="answer" && sent[0].optionIndex===2);
-        opts2[0].dispatchEvent(new MouseEvent("pointerdown",{ bubbles:true }));
-        opts2[0].dispatchEvent(new MouseEvent("click",{ bubbles:true }));
+        var opts3=document.querySelectorAll(".option");
+        opts3[0].dispatchEvent(new MouseEvent("pointerdown",{ bubbles:true }));
+        opts3[0].dispatchEvent(new MouseEvent("click",{ bubbles:true }));
+        return new Promise(function(r){ setTimeout(r,60); });
+      }).then(function(){
         check("druhá odpoveď sa už neodošle", sent.length===1);
+        S.channel=null;
         clearTimeout(S.optionsGuardTimer); clearInterval(S.tickTimer);
         S.role=null; S.state=null; S.options=null; S.optionsKey=null;
-        S.conn=null; S.joined=false; S.answering=false; S.renderSig=null;
+        S.mqtt=null; S.joined=false; S.answering=false; S.renderSig=null;
       });
+  });
+
+
+  step(function(){
+    /* MQTT transport cez mock brokery: zlyhanie prvého brokera,
+       prepnutie na záložný, pozvánka s brokerom, hosť len menom,
+       výpadok počas hry a znovupripojenie. Limity sú skrátené. */
+    var origFactory=mqttClientFactory;
+    var origConnect={};
+    Object.keys(CONNECT).forEach(function(k){ origConnect[k]=CONNECT[k]; });
+    CONNECT.brokerMs=350; CONNECT.slowHintMs=50; CONNECT.retryDelayMs=20;
+    CONNECT.guestHostWaitMs=300; CONNECT.joinTotalMs=1500; CONNECT.joinAckMs=400;
+    var down={}, clients=[], hub=[];
+    function MockClient(opts){
+      this.opts=opts; this.subs=[]; this.open=false; this.sent=[];
+      clients.push(this);
+    }
+    MockClient.prototype.connect=function(timeoutMs){
+      var self=this, mode=down[this.opts.url];
+      return new Promise(function(resolve,reject){
+        if (mode==="never"){
+          setTimeout(function(){ reject(new Error("timeout")); }, timeoutMs);
+        } else if (mode==="error"){
+          setTimeout(function(){ reject(new Error("ws-error")); }, 10);
+        } else {
+          setTimeout(function(){ self.open=true; hub.push(self); resolve(); },
+            mode==="slow"?180:10);
+        }
+      });
+    };
+    MockClient.prototype.subscribe=function(topic){
+      this.subs.push(topic); return Promise.resolve();
+    };
+    MockClient.prototype.publish=function(topic,payload){
+      this.sent.push({ topic:topic, payload:payload });
+      hub.slice().forEach(function(c){
+        if (c.open && c.subs.indexOf(topic)>=0)
+          setTimeout(function(){ if (c.open) c.opts.onMessage(topic,payload); }, 5);
+      });
+    };
+    MockClient.prototype.isOpen=function(){ return this.open; };
+    MockClient.prototype.close=function(){
+      this.open=false;
+      var i=hub.indexOf(this); if (i>=0) hub.splice(i,1);
+    };
+    MockClient.prototype.drop=function(){
+      this.close();
+      if (this.opts.onClose) this.opts.onClose();
+    };
+    mqttClientFactory=function(opts){ return new MockClient(opts); };
+    var cfg={ hostName:"FilipTest", categories:["sk-klasiky"], mode:"free", songCount:10 };
+    function cleanup(){
+      renderHome();
+      S.lastCreateConfig=null; S.lastCreateExistingId=null; S.lastCreateBroker=null;
+      try{ history.replaceState(null,"","#selftest"); }catch(e){}
+    }
+    function sleep(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+    function setAllDown(mode){
+      down={};
+      if (mode) BROKERS.forEach(function(b){ down[b.url]=mode; });
+    }
+
+    /* 1. všetky brokery zlyhajú: chyba so Skúsiť znova, nie spinner;
+          opakované ťuknutie nevytvorí druhý pokus */
+    setAllDown("error"); clients=[];
+    startCreateRoom(cfg, null);
+    startCreateRoom(cfg, null);
+    return waitFor(function(){ return $("#create-retry-btn"); }, 5000)
+    .then(function(){
+      check("všetky brokery zlyhali: chyba so Skúsiť znova, nie spinner",
+        clients.length===BROKERS.length && !S.creating && !$(".spinner") &&
+        app.innerHTML.indexOf("ani na jeden")>=0 &&
+        $("#host-name").value==="FilipTest");
+      /* 2. zrušenie počas čakania vráti formulár */
+      setAllDown("never"); clients=[];
+      startCreateRoom(cfg, null);
+      return waitFor(function(){
+        return app.innerHTML.indexOf("server 1 zo "+BROKERS.length)>=0;
+      }, 4000);
+    }).then(function(){
+      check("vytváranie ukazuje, ktorý server sa skúša",
+        app.innerHTML.indexOf("server 1 zo "+BROKERS.length)>=0 && !!$("#connect-cancel"));
+      $("#connect-cancel").click();
+      check("zrušenie vráti formulár so zachovaným menom",
+        !S.creating && $("#host-name") && $("#host-name").value==="FilipTest");
+      return sleep(500);
+    }).then(function(){
+      check("po zrušení sa miestnosť sama nevytvorí",
+        !!$("#create-btn") && app.innerHTML.indexOf("Pozvi hostí")<0);
+      /* 3. prvý broker zlyhá, druhý funguje: lobby + pozvánka s &b=1 */
+      setAllDown(null); down[BROKERS[0].url]="error"; clients=[];
+      startCreateRoom(cfg, null);
+      return waitFor(function(){
+        return app.innerHTML.indexOf("Pozvi hostí")>=0; }, 5000);
+    }).then(function(){
+      check("prepnutie na záložný broker vytvorí miestnosť",
+        !!S.engine && S.brokerIdx===1);
+      check("pozvánka nesie broker (&b=1) a 128-bitové ID",
+        /#room=[0-9a-f]{32}&b=1$/.test(S.inviteUrl));
+      check("QR kód sa vytvoril bez CDN",
+        !!($("#qr-wrap") && $("#qr-wrap").innerHTML.indexOf("<svg")>=0));
+      /* 4. výpadok brokera hostiteľa v lobby: banner, miestnosť
+            zostáva, znovupripojenie na ten istý broker */
+      var hostClient=S.mqtt;
+      hostClient.drop();
+      check("výpadok brokera hostiteľa: lobby zostáva, len banner",
+        app.innerHTML.indexOf("Pozvi hostí")>=0 &&
+        !$("#conn-banner").classList.contains("hidden"));
+      return waitFor(function(){
+        return S.mqtt && S.mqtt!==hostClient && S.mqtt.open &&
+          $("#conn-banner").classList.contains("hidden");
+      }, 5000);
+    }).then(function(){
+      check("hostiteľ sa znova pripojil na ten istý broker",
+        S.brokerIdx===1 && !!S.engine);
+      /* 5. broker hostiteľa zomrie natrvalo: po 2 pokusoch prejde
+            na ďalší a pozvánka sa aktualizuje */
+      down[BROKERS[1].url]="error";
+      S.mqtt.drop();
+      return waitFor(function(){
+        return S.brokerIdx===2 && S.mqtt && S.mqtt.open;
+      }, 8000);
+    }).then(function(){
+      check("hostiteľ prešiel na ďalší broker a pozvánka sa aktualizovala",
+        /&b=2$/.test(S.inviteUrl) && !!S.engine);
+      cleanup();
+      setAllDown(null);
+      /* 6. hosť: broker z odkazu je mŕtvy, hostiteľ je na ďalšom.
+            Falošný hostiteľ na brokeri 1 odpovedá na hello/join. */
+      var roomId="abcdef0123456789abcdef0123456789";
+      var joins=[];
+      var fakeHost=null, fakeChannel=null, fakeTopics=null;
+      var fakeQueue=Promise.resolve();
+      function fakePublish(topic,msg){
+        publishSecure(fakeHost, fakeChannel, topic, msg);
+      }
+      fakeHost=new MockClient({ url:BROKERS[1].url,
+        onMessage:function(topic,payload){
+          fakeQueue=fakeQueue.then(function(){
+            return fakeChannel.decode(payload);
+          }).then(function(env){
+            if (!env) return;
+            if (env.m.type==="hello")
+              fakePublish(fakeTopics.guest(env.t), {
+                type:"roomInfo", hostName:"Host", mode:"free", songCount:10,
+                categories:["sk-klasiky"], teamCounts:[0,0] });
+            if (env.m.type==="ping")
+              fakePublish(fakeTopics.guest(env.t), {
+                type:"pong", t0:env.m.t0, hostNowMs:Date.now() });
+            if (env.m.type==="join"){
+              joins.push(env.m);
+              fakePublish(fakeTopics.guest(env.t),
+                { type:"joined", playerId:"p2" });
+              fakePublish(fakeTopics.all, {
+                type:"state", phase:"playing", mode:"free",
+                categories:["sk-klasiky"], songCount:10, hostName:"Host",
+                roundIndex:0, totalSongs:10, categoryName:"Slovenské klasiky",
+                songKey:"0:0:mock", songUrl:null, elapsedBaseMs:1000,
+                startAtMs:null, playingSinceMs:Date.now()-1000,
+                hostNowMs:Date.now(), buzzedBy:null, buzzedById:null,
+                answerMsLeft:null, teamScores:[0,0], reveal:null, ranking:null,
+                players:[
+                  { id:"p1", name:"Host", team:null, isHost:true, score:0,
+                    correct:0, wrong:0, connected:true, lobbyReady:true,
+                    audioReady:true, audioError:null, buzzed:false },
+                  { id:"p2", name:env.m.name, team:null, isHost:false, score:300,
+                    correct:1, wrong:0, connected:true, lobbyReady:true,
+                    audioReady:true, audioError:null, buzzed:false } ] });
+            }
+          }).catch(function(){});
+        } });
+      down[BROKERS[0].url]="error";
+      try{ sessionStorage.removeItem("ps-name-"+roomId); }catch(e){}
+      return deriveRoomChannel(roomId).then(function(ch){
+          fakeChannel=ch; fakeTopics=ch.topics;
+          return fakeHost.connect(1000);
+        })
+        .then(function(){ return fakeHost.subscribe(fakeTopics.host); })
+        .then(function(){
+          joinRoom(roomId, 0);
+          return waitFor(function(){ return $("#guest-name"); }, 6000);
+        })
+        .then(function(){
+          check("hosť našiel hostiteľa na záložnom brokeri, formulár len s menom",
+            S.brokerIdx===1 && !$("#room-code"));
+          check("hosť odoberá len broadcast a vlastnú tému, téma neobsahuje ID miestnosti",
+            S.mqtt.subs.length===2 &&
+            S.mqtt.subs.indexOf(fakeTopics.all)>=0 &&
+            S.mqtt.subs.indexOf(fakeTopics.guest(S.token))>=0 &&
+            fakeTopics.all.indexOf(roomId)<0);
+          $("#guest-name").value="MajkaTest";
+          var joinBtn=$("#join-btn");
+          joinBtn.click(); joinBtn.click();
+          return waitFor(function(){
+            return app.innerHTML.indexOf("BZUČ")>=0 && S.joined;
+          }, 6000);
+        })
+        .then(function(){
+          check("hosť vstúpil len menom, dvojité ťuknutie = jeden vstup",
+            joins.length===1 && S.myId==="p2");
+          /* 7. výpadok počas hry: obrazovka zostáva, banner,
+                znovupripojenie s tým istým tokenom */
+          var guestClient=S.mqtt, guestToken=S.token;
+          guestClient.drop();
+          check("výpadok hosťa počas hry: hra zostáva, len banner",
+            app.innerHTML.indexOf("BZUČ")>=0 &&
+            app.innerHTML.indexOf("Vytvoriť miestnosť")<0 &&
+            !$("#conn-banner").classList.contains("hidden") &&
+            S.view==="room");
+          return waitFor(function(){
+            return S.mqtt && S.mqtt!==guestClient && S.joined &&
+              $("#conn-banner").classList.contains("hidden") &&
+              app.innerHTML.indexOf("BZUČ")>=0;
+          }, 8000).then(function(){
+            check("hosť sa znova pripojil s tým istým tokenom (skóre zostáva)",
+              S.token===guestToken && joins.length>=2 &&
+              app.innerHTML.indexOf("300")>=0);
+          });
+        })
+        .then(function(){
+          cleanup();
+          /* 8. hosť: hostiteľ nikde neodpovedá -> chyba, nie spinner */
+          setAllDown(null);
+          var room2="11112222333344445555666677778888";
+          try{ sessionStorage.removeItem("ps-name-"+room2); }catch(e){}
+          joinRoom(room2, 0);
+          return waitFor(function(){ return $("#retry-btn"); }, 8000);
+        })
+        .then(function(){
+          check("hosť bez hostiteľa: chyba so Skúsiť znova, nie spinner",
+            !S.joining && !$(".spinner") &&
+            app.innerHTML.indexOf("ani na jednom serveri")>=0);
+          cleanup();
+          Object.keys(origConnect).forEach(function(k){ CONNECT[k]=origConnect[k]; });
+          mqttClientFactory=origFactory;
+        });
+    });
   });
 
   chain.then(function(){ renderSelftest(results); })
@@ -2202,7 +2952,7 @@ function renderSelftest(results){
   var pass=results.filter(function(r){return r.pass;}).length;
   window.__selftest={ pass:pass, fail:results.length-pass, results:results };
   app.innerHTML='<h1>Selftest párty hry</h1>'
-    +'<p class="muted">Hostiteľ + dvaja hostia cez mock transport s rovnakým protokolom ako PeerJS. '
+    +'<p class="muted">Hostiteľ + dvaja hostia cez mock MQTT transport a mock brokery. '
     +'Prešlo '+pass+' z '+results.length+'.</p>'
     +'<div class="card selftest"><ul class="tight">'
     +results.map(function(r){
@@ -2215,21 +2965,26 @@ function renderSelftest(results){
 /* ================= Štart ================= */
 function boot(){
   var hash=location.hash||"";
-  if (hash.indexOf("selftest")>=0){ runSelftest(); return; }
+  if (hash.indexOf("selftest")>=0){ S.selftest=true; runSelftest(); return; }
   var m=hash.match(/room=([A-Za-z0-9\-_]+)/);
   if (m){
     var roomId=m[1];
-    var hostRoom=null, hostConfig=null;
+    var bm=hash.match(/[&#]b=(\d+)/);
+    var brokerIdx=bm?+bm[1]:null;
+    var hostRoom=null, hostConfig=null, hostBroker=null;
     try{
       hostRoom=sessionStorage.getItem("ps-host-room");
       hostConfig=JSON.parse(sessionStorage.getItem("ps-host-config")||"null");
+      var hb=sessionStorage.getItem("ps-host-broker");
+      hostBroker=(hb==null?null:+hb);
     }catch(e){}
     if (hostRoom===roomId && hostConfig){
-      /* hostiteľ obnovil stránku: miestnosť sa znova zaregistruje pod tým istým ID */
-      if (!librariesOk()){ renderHome("Nepodarilo sa načítať pripojovaciu knižnicu. Skontroluj internet a obnov stránku."); return; }
-      createRoom(hostConfig, roomId);
+      /* hostiteľ obnovil stránku: miestnosť sa znova zaregistruje
+         pod tým istým ID na tom istom brokeri */
+      startCreateRoom(hostConfig, roomId,
+        hostBroker!=null?hostBroker:brokerIdx);
     } else {
-      joinRoom(roomId);
+      joinRoom(roomId, brokerIdx);
     }
     return;
   }

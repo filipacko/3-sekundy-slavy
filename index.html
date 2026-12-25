@@ -138,11 +138,23 @@
   .selftest .pass{color:var(--green);font-weight:800}
   .selftest .fail{color:var(--red);font-weight:800}
   ul.tight{margin:8px 0;padding-left:20px;line-height:1.55}
+  .conn-banner{
+    position:fixed;top:calc(10px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);
+    z-index:60;background:#33270a;color:#ffe1a1;border:1px solid #6b5510;border-radius:999px;
+    padding:10px 18px;font-weight:800;font-size:.95rem;max-width:92vw;text-align:center;
+    box-shadow:0 10px 30px rgba(0,0,0,.5);pointer-events:none;
+  }
+  .audio-test{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px}
+  .audio-test button{
+    flex:1;min-width:96px;border:1px solid var(--line);background:var(--panel2);color:var(--text);
+    border-radius:999px;padding:11px 10px;font-weight:800;font-size:.95rem;cursor:pointer;min-height:46px;
+  }
 </style>
 </head>
 <body>
 <main id="app"></main>
 <div id="toast" class="toast hidden" role="status"></div>
+<div id="conn-banner" class="conn-banner hidden" role="status">Pripojenie sa obnovuje…</div>
 <audio id="player-audio" preload="auto" playsinline></audio>
 <script>
 "use strict";
@@ -685,12 +697,82 @@ function fetchPreviewUrl(track){
 
 /* ================= Audio na tomto zariadení =================
    Jeden element, odblokovaný gestom, znovupoužívaný pre každú
-   pesničku. Plánované prehrávanie podľa hodín hostiteľa. */
+   pesničku. Plánované prehrávanie podľa hodín hostiteľa.
+   Ukážka ide PRIAMO cez audio element – žiadny WebAudio graf,
+   žiadny panner/merger, ktorý by mohol poslať zvuk len do
+   jedného kanála. Ukážky Apple/Deezer sú stereo. */
+
+/* Stereo WAV (16-bit PCM) ako data URI: odblokovanie aj test uší.
+   Nikdy mono – mono ticho pri odblokovaní vedelo na niektorých
+   telefónoch nechať výstup prepnutý na jeden kanál/slúchadlo. */
+var wavCache={};
+function stereoWavUrl(leftAmp, rightAmp, freq, durSec){
+  var key=leftAmp+"/"+rightAmp+"/"+freq+"/"+durSec;
+  if (wavCache[key]) return wavCache[key];
+  var rate=22050, frames=Math.floor(rate*durSec), bytes=44+frames*4;
+  var buf=new ArrayBuffer(bytes), v=new DataView(buf);
+  function wstr(off,str){ for(var i=0;i<str.length;i++) v.setUint8(off+i,str.charCodeAt(i)); }
+  wstr(0,"RIFF"); v.setUint32(4,bytes-8,true); wstr(8,"WAVE"); wstr(12,"fmt ");
+  v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,2,true);
+  v.setUint32(24,rate,true); v.setUint32(28,rate*4,true);
+  v.setUint16(32,4,true); v.setUint16(34,16,true);
+  wstr(36,"data"); v.setUint32(40,frames*4,true);
+  for (var i=0;i<frames;i++){
+    var env=Math.min(1, i/(rate*0.03), (frames-i)/(rate*0.05));
+    var sample=Math.sin(2*Math.PI*freq*i/rate)*env*0.5;
+    v.setInt16(44+i*4, Math.round(sample*leftAmp*32767), true);
+    v.setInt16(46+i*4, Math.round(sample*rightAmp*32767), true);
+  }
+  var bin="", u8=new Uint8Array(buf);
+  for (var j=0;j<u8.length;j+=8192)
+    bin+=String.fromCharCode.apply(null, u8.subarray(j,j+8192));
+  return wavCache[key]="data:audio/wav;base64,"+btoa(bin);
+}
+/* Test slúchadiel: ľavé / pravé / obe, cez samostatný element,
+   aby nerušil prednačítanú ukážku hry. */
+function playStereoTest(which){
+  var url = which==="left" ? stereoWavUrl(1,0,660,0.8)
+          : which==="right" ? stereoWavUrl(0,1,880,0.8)
+          : stereoWavUrl(1,1,660,0.8);
+  try{
+    var a=new Audio(url); a.volume=1; a.muted=false;
+    var pr=a.play(); if (pr && pr.catch) pr.catch(function(){});
+  }catch(e){}
+  toast(which==="left" ? "Test: tón má ísť len z ľavého slúchadla."
+      : which==="right" ? "Test: tón má ísť len z pravého slúchadla."
+      : "Test: tón má ísť z oboch slúchadiel rovnako.");
+}
+function audioTestHtml(){
+  return '<div class="audio-test" role="group" aria-label="Test zvuku slúchadiel">'
+    +'<button type="button" data-audio-test="left">Test: ľavé</button>'
+    +'<button type="button" data-audio-test="right">Test: pravé</button>'
+    +'<button type="button" data-audio-test="both">Test: obe</button></div>'
+    +'<p class="muted small" style="margin:4px 0 0">Ukážky sa prehrávajú stereo priamo v telefóne. Ak aj test „obe“ hrá len '
+    +'v jednom slúchadle, telefón posiela zvuk ako hovor cez Bluetooth – pomôže znova pripojiť '
+    +'slúchadlá, prípadne hrať z reproduktora telefónu.</p>';
+}
+function bindAudioTest(root){
+  Array.prototype.forEach.call((root||document).querySelectorAll("[data-audio-test]"), function(b){
+    b.addEventListener("click", function(){ playStereoTest(b.getAttribute("data-audio-test")); });
+  });
+}
+/* MediaSession: telefón má zvuk brať ako prehrávanie hudby
+   (stereo A2DP), nie ako hovor (mono do jedného slúchadla).
+   Názov pesničky sa sem nikdy nedáva – neprezrádza odpoveď. */
+function setMediaSession(playing){
+  try{
+    if ("mediaSession" in navigator && typeof MediaMetadata!=="undefined"){
+      navigator.mediaSession.metadata=new MediaMetadata({
+        title:"3 sekundy slávy", artist:"Párty hra" });
+      navigator.mediaSession.playbackState=playing?"playing":"paused";
+    }
+  }catch(e){}
+}
 function createAudioCtl(el, hooks){
   var currentKey=null, playTimer=null, readySent=false;
   var muted=false;
   try{ muted = sessionStorage.getItem("ps-muted")==="1"; }catch(e){}
-  el.muted = muted;
+  el.muted = muted; el.volume=1; el.playbackRate=1;
 
   function clearPlayTimer(){ if (playTimer){ clearTimeout(playTimer); playTimer=null; } }
   el.addEventListener("canplay", function(){
@@ -707,7 +789,8 @@ function createAudioCtl(el, hooks){
     unlock:function(){
       /* Krátky tichý zvuk v rámci gesta odblokuje element na mobile. */
       try{
-        el.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+        el.volume=1; el.playbackRate=1;
+        el.src = stereoWavUrl(0,0,440,0.06); /* stereo ticho, nie mono */
         var p = el.play();
         if (p && p.catch) p.catch(function(){});
         setTimeout(function(){ try{ el.pause(); }catch(e){} }, 60);
@@ -716,6 +799,7 @@ function createAudioCtl(el, hooks){
     preload:function(key, url){
       currentKey=key; readySent=false; clearPlayTimer();
       try{ el.pause(); }catch(e){}
+      el.volume=1; el.playbackRate=1;
       el.src=url; el.load();
       /* Poistka: ak canplay nepríde, ohlás chybu, hostiteľ vymení pesničku. */
       var myKey=key;
@@ -732,6 +816,8 @@ function createAudioCtl(el, hooks){
       var delay = hostTs - offsetMs - Date.now();
       var start = function(){
         try{ el.currentTime = Math.max(0, elapsedMs/1000); }catch(e){}
+        el.volume=1; el.playbackRate=1;
+        setMediaSession(true);
         var p = el.play();
         if (p && p.catch) p.catch(function(){
           hooks.onPlayBlocked && hooks.onPlayBlocked();
@@ -741,10 +827,11 @@ function createAudioCtl(el, hooks){
       else playTimer=setTimeout(start, delay);
     },
     pauseAt:function(elapsedMs){
-      clearPlayTimer();
+      clearPlayTimer(); setMediaSession(false);
       try{ el.pause(); el.currentTime=Math.max(0, elapsedMs/1000); }catch(e){}
     },
-    stop:function(){ clearPlayTimer(); try{ el.pause(); }catch(e){} currentKey=null; },
+    stop:function(){ clearPlayTimer(); setMediaSession(false);
+      try{ el.pause(); }catch(e){} currentKey=null; },
     positionMs:function(){ return Math.round((el.currentTime||0)*1000); },
     isMuted:function(){ return muted; },
     toggleMute:function(){
@@ -765,8 +852,33 @@ var S = {
   state:null, options:null, offsetMs:0, lastPongAt:0,
   joined:false, reconnectTimer:null, pingTimer:null, tickTimer:null,
   roomInfo:null, joinError:null, hostConfig:null, inviteUrl:null,
-  prevPhase:null, answering:false, startArmed:false
+  prevPhase:null, answering:false, startArmed:false,
+  /* stabilita obrazovky: generácia relácie + stav pripojenia.
+     Udalosti zo starého peer/conn (po zničení) sa ignorujú,
+     inak staré "close" zhadzovalo hru do znovupripojovania
+     a obrazovka na telefóne preblikávala. */
+  gen:0, view:"home", connStatus:"online", reconnecting:false,
+  reconnectAttempt:0, joinDeadlineAt:0, renderSig:null,
+  pendingDisconnect:{}, qrForUrl:null, qrSvg:null
 };
+function showBanner(text){
+  var el=$("#conn-banner"); if(!el) return;
+  el.textContent=text||"Pripojenie sa obnovuje…";
+  el.classList.remove("hidden");
+}
+function hideBanner(){
+  var el=$("#conn-banner"); if(el) el.classList.add("hidden");
+  if (S.connStatus!=="online") S.connStatus="online";
+}
+/* Odpoj handlery pred zničením, aby staré spojenie po smrti
+   nehlásilo close/error do novej relácie. */
+function detach(obj){
+  try{ if (obj && obj.removeAllListeners) obj.removeAllListeners(); }catch(e){}
+}
+function isCurrentGuestConn(conn){ return !!conn && S.conn===conn && S.role==="guest"; }
+function isCurrentHostConn(token, conn){
+  return !!conn && S.connsByToken[token]===conn && S.role==="host";
+}
 var audio = createAudioCtl($("#player-audio"), {
   onReady:function(key, ok, error){
     if (S.role==="host" && S.engine) S.engine.hostReady(key, ok, error);
@@ -833,7 +945,10 @@ function renderHome(errorText){
     +   '<p class="muted small">Miestnosť beží v tvojom prehliadači – nechaj túto stránku otvorenú počas celej hry. Hrá 30-sekundová ukážka priamo v telefóne každého hráča, bez Spotify. Výstrih je pevný od poskytovateľa a nemusí začínať od začiatku pesničky.</p>'
     + '</div>'
     + '<div class="card"><h2>Si hosť?</h2>'
-    + '<p class="muted">Potrebuješ odkaz alebo QR kód od hostiteľa. Otvor ho v prehliadači telefónu a zadaj len svoje meno – žiadny kód miestnosti sa nezadáva.</p></div>';
+    + '<p class="muted">Potrebuješ odkaz alebo QR kód od hostiteľa. Otvor ho v prehliadači telefónu a zadaj len svoje meno – žiadny kód miestnosti sa nezadáva.</p></div>'
+    + '<div class="card"><h2>Zvuk slúchadiel</h2>'+audioTestHtml()+'</div>';
+  S.view="home"; S.renderSig=null; hideBanner();
+  bindAudioTest(app);
   function updateHint(){
     var names = homeSel.categories.map(categoryName).join(", ");
     var total = homeSel.categories.reduce(function(s,id){ return s+categoryCount(id); },0);
@@ -874,16 +989,40 @@ function renderHome(errorText){
 
 /* ---------- hostiteľ: PeerJS miestnosť ---------- */
 function createRoom(config, existingRoomId){
+  var gen=++S.gen;
   S.role="host"; S.hostConfig=config; S.joined=true; S.options=null; S.state=null;
+  S.reconnecting=false; S.reconnectAttempt=0; S.renderSig=null;
   var roomId = existingRoomId || ("ps3-"+randHex(10));
   S.roomId=roomId;
   renderConnecting("Vytváram miestnosť…");
   var peer = new Peer(roomId, { debug:0 });
   S.peer=peer;
-  var opened=false;
+  var opened=false;          /* engine sa vytvára len pri PRVOM open */
+  var idRetries=0;
+  var reconnectTimer=null;
+  function alive(){ return gen===S.gen && S.peer===peer && S.role==="host"; }
+  function scheduleBrokerReconnect(){
+    if (!alive() || reconnectTimer) return;
+    showBanner("Pripojenie sa obnovuje… hra pokračuje, noví hostia sa zatiaľ nemusia pripojiť.");
+    S.connStatus="reconnecting";
+    reconnectTimer=setTimeout(function(){
+      reconnectTimer=null;
+      if (!alive()) return;
+      if (!peer.disconnected){ hideBanner(); return; }
+      try{ peer.reconnect(); }catch(e){ scheduleBrokerReconnect(); }
+    }, 2000);
+  }
   peer.on("open", function(id){
-    opened=true;
+    if (!alive()) return;
     S.roomId=id; S.inviteUrl=inviteUrlFor(id);
+    hideBanner();
+    if (opened){
+      /* PeerJS po výpadku sprostredkovateľa znova vystrelí "open".
+         Miestnosť ani engine sa NESMÚ vytvoriť znova – presne to
+         zhadzovalo hru späť do lobby/tvorenia miestnosti. */
+      return;
+    }
+    opened=true;
     try{
       sessionStorage.setItem("ps-host-room", id);
       sessionStorage.setItem("ps-host-config", JSON.stringify(config));
@@ -903,53 +1042,80 @@ function createRoom(config, existingRoomId){
       },
       onState:function(st){ onState(st); },
       onSong:function(msg){ audio.preload(msg.key, msg.url); },
-      onOptions:function(msg){ S.options=msg; S.answering=false; renderRoom(); },
+      onOptions:function(msg){ S.options=msg; S.answering=false; renderRoom(true); },
       onNotice:function(text){ toast(text); }
     });
     S.myId=S.engine.hostPlayer.id;
-    renderRoom();
+    renderRoom(true);
   });
   peer.on("connection", function(conn){
+    if (!alive()){ try{ conn.close(); }catch(e){} return; }
     var token = (conn.metadata && conn.metadata.token) || ("anon-"+randHex(6));
     var old=S.connsByToken[token];
-    if (old && old!==conn){ try{ old.close(); }catch(e){} }
+    if (old && old!==conn){ detach(old); try{ old.close(); }catch(e){} }
+    if (S.pendingDisconnect[token]){
+      clearTimeout(S.pendingDisconnect[token]);
+      delete S.pendingDisconnect[token];
+    }
     S.connsByToken[token]=conn;
     conn.on("data", function(msg){
-      if (!S.engine) return;
+      if (!alive() || !isCurrentHostConn(token,conn) || !S.engine) return;
       S.engine.handleGuestMessage(token, msg, function(reply){
         if (reply.type==="joined") S.connsByPlayerId[reply.playerId]=conn;
         if (conn.open) conn.send(reply);
       });
     });
-    conn.on("close", function(){
-      if (S.connsByToken[token]===conn) delete S.connsByToken[token];
-      if (S.engine) S.engine.disconnect(token);
-    });
-    conn.on("error", function(){
-      if (S.engine) S.engine.disconnect(token);
-    });
+    var onGone=function(){
+      /* Len aktuálne spojenie smie hráča odpojiť. Staré spojenie
+         po reconnecte hosťa nesmie označiť pripojeného hráča
+         za odpojeného (flap v lobby aj počas hry). */
+      if (!isCurrentHostConn(token,conn)) return;
+      delete S.connsByToken[token];
+      /* Krátka milosť: hosť sa zvyčajne vráti do pár sekúnd,
+         obrazovka hostiteľa zatiaľ nemusí prebliknúť. */
+      if (S.pendingDisconnect[token]) clearTimeout(S.pendingDisconnect[token]);
+      S.pendingDisconnect[token]=setTimeout(function(){
+        delete S.pendingDisconnect[token];
+        if (gen===S.gen && S.engine && !S.connsByToken[token])
+          S.engine.disconnect(token);
+      }, 3500);
+    };
+    conn.on("close", onGone);
+    conn.on("error", onGone);
   });
   peer.on("error", function(err){
-    if (!opened && err.type==="unavailable-id" && !existingRoomId){
-      try{ peer.destroy(); }catch(e){}
-      createRoom(config, null); return;
+    if (!alive()) return;
+    if (!opened && err.type==="unavailable-id"){
+      detach(peer); try{ peer.destroy(); }catch(e){}
+      if (!existingRoomId){ createRoom(config, null); return; }
+      /* Obnovenie po reload: broker ešte drží staré ID.
+         Skúšaj to isté ID znova, nepadaj na tvorenie miestnosti. */
+      if (++idRetries<=12){
+        renderConnecting("Obnovujem miestnosť…");
+        setTimeout(function(){ if (gen===S.gen) createRoom(config, existingRoomId); }, 2000);
+        return;
+      }
+      renderHome("Miestnosť sa nepodarilo obnoviť, jej adresa je stále obsadená. Vytvor novú miestnosť a pošli hosťom nový odkaz.");
+      return;
     }
     if (!opened){
       renderHome(peerErrorText(err));
-    } else if (err.type==="network" || err.type==="socket-error" || err.type==="server-error"){
-      toast("Spojenie so sprostredkovateľom vypadlo. Noví hostia sa nemusia pripojiť; hra s pripojenými pokračuje.");
-      try{ peer.reconnect(); }catch(e){}
+    } else {
+      /* Už bežiaca hra nikdy nepadá na úvodnú obrazovku. */
+      scheduleBrokerReconnect();
     }
   });
   peer.on("disconnected", function(){
-    if (opened && S.role==="host"){ try{ peer.reconnect(); }catch(e){} }
+    if (alive() && opened) scheduleBrokerReconnect();
   });
 }
 
 /* ---------- hosť: pripojenie cez odkaz ---------- */
 function joinRoom(roomId){
+  ++S.gen;
   S.role="guest"; S.roomId=roomId; S.joined=false; S.options=null; S.state=null;
-  S.roomInfo=null; S.joinError=null;
+  S.roomInfo=null; S.joinError=null; S.reconnecting=false; S.reconnectAttempt=0;
+  S.renderSig=null; S.joinDeadlineAt=Date.now()+25000;
   var token=null, savedName="";
   try{
     token=sessionStorage.getItem("ps-token-"+roomId);
@@ -965,59 +1131,94 @@ function joinRoom(roomId){
   connectGuest();
 }
 function connectGuest(){
-  clearTimeout(S.reconnectTimer);
-  if (S.peer){ try{ S.peer.destroy(); }catch(e){} }
+  clearTimeout(S.reconnectTimer); S.reconnectTimer=null;
+  var gen=S.gen;
+  if (S.peer){ detach(S.peer); try{ S.peer.destroy(); }catch(e){} }
+  if (S.conn){ detach(S.conn); try{ S.conn.close(); }catch(e){} S.conn=null; }
   var peer=new Peer({ debug:0 });
   S.peer=peer;
-  var settled=false;
+  var connMade=false;
+  function alive(){ return gen===S.gen && S.peer===peer && S.role==="guest"; }
   var failTimer=setTimeout(function(){
-    if (!settled && !S.joined)
-      renderJoinError("Miestnosť sa nepodarilo nájsť. Hostiteľ možno zavrel hru, alebo odkaz už neplatí. Požiadaj hostiteľa o nový odkaz alebo QR kód.");
-  }, 15000);
+    if (!alive()) return;
+    if (S.joined || Date.now()<S.joinDeadlineAt){ onGuestConnLost(null, true); return; }
+    renderJoinError("Miestnosť sa nepodarilo nájsť. Hostiteľ možno zavrel hru, alebo odkaz už neplatí. Požiadaj hostiteľa o nový odkaz alebo QR kód.");
+  }, 9000);
   peer.on("open", function(){
+    if (!alive() || connMade) return; /* reconnect brokera nesmie vytvoriť 2. spojenie */
+    connMade=true;
     var conn=peer.connect(S.roomId, { reliable:true, metadata:{ token:S.token } });
     S.conn=conn;
     conn.on("open", function(){
-      settled=true; clearTimeout(failTimer);
+      if (!alive() || !isCurrentGuestConn(conn)) return;
+      clearTimeout(failTimer);
       conn.send({ type:"hello" });
       var autoName="";
       try{ autoName=sessionStorage.getItem("ps-name-"+S.roomId)||""; }catch(e){}
       if (autoName){
-        /* návrat po obnovení stránky: meno aj skóre sa obnovia cez token */
+        /* návrat po obnovení stránky/výpadku: meno aj skóre cez token */
         var team=0;
         try{ team=+(sessionStorage.getItem("ps-team-"+S.roomId)||0); }catch(e){}
         conn.send({ type:"join", name:autoName, team:team });
-        renderConnecting("Pripájam ťa späť do miestnosti…");
+        if (!S.state) renderConnecting("Pripájam ťa späť do miestnosti…");
+        else showBanner("Pripojenie sa obnovuje…");
       }
-      startPing();
+      startPing(conn);
     });
-    conn.on("data", function(msg){ onGuestMessage(msg); });
-    conn.on("close", function(){ onGuestConnLost(); });
-    conn.on("error", function(){ onGuestConnLost(); });
+    conn.on("data", function(msg){
+      if (alive() && isCurrentGuestConn(conn)) onGuestMessage(msg);
+    });
+    conn.on("close", function(){ if (alive()) onGuestConnLost(conn); });
+    conn.on("error", function(){ if (alive()) onGuestConnLost(conn); });
   });
   peer.on("error", function(err){
+    if (!alive()) return;
     clearTimeout(failTimer);
-    if (S.joined){ onGuestConnLost(); return; }
+    if (S.joined || S.state){ onGuestConnLost(null, true); return; }
+    if (err && err.type==="peer-unavailable" && Date.now()<S.joinDeadlineAt){
+      /* Hostiteľ sa možno práve obnovuje po reload – skúšaj ďalej
+         na tej istej obrazovke, neprepínaj pohľad. */
+      onGuestConnLost(null, true); return;
+    }
     renderJoinError(peerErrorText(err));
   });
   peer.on("disconnected", function(){
-    if (S.role==="guest" && !S.joined){ try{ peer.reconnect(); }catch(e){} }
+    if (!alive()) return;
+    if (!S.joined && !S.state){ try{ peer.reconnect(); }catch(e){} }
+    /* Počas hry broker netreba: dátové spojenie s hostiteľom
+       beží ďalej, obrazovka sa nemení. */
   });
 }
-function onGuestConnLost(){
+/* Výpadok hosťa: hra zostáva na obrazovke, ukáže sa len banner.
+   Na tvorenie miestnosti sa nikdy neprepína – len explicitné
+   odídenie alebo definitívna chyba pred prvým pripojením. */
+function onGuestConnLost(conn, force){
   if (S.role!=="guest") return;
+  if (conn && !isCurrentGuestConn(conn)) return; /* staré spojenie */
+  if (S.reconnecting && !force) return;          /* debounce */
+  if (!S.joined && !S.state && Date.now()>=S.joinDeadlineAt) return;
   clearInterval(S.pingTimer);
-  if (!S.joined) return;
-  renderReconnecting();
+  S.reconnecting=true; S.connStatus="reconnecting";
+  if (S.state){
+    showBanner("Pripojenie sa obnovuje…");
+    S.view="room";
+  } else if (S.joined) {
+    renderReconnecting();
+  } else {
+    renderConnecting("Pripájam sa do miestnosti…");
+  }
   clearTimeout(S.reconnectTimer);
-  S.reconnectTimer=setTimeout(connectGuest, 2000);
+  var delay=Math.min(5000, 1000*Math.pow(2, Math.min(3,S.reconnectAttempt++)));
+  S.reconnectTimer=setTimeout(connectGuest, delay);
 }
-function startPing(){
+function startPing(conn){
   clearInterval(S.pingTimer);
   S.lastPongAt=Date.now();
   var sendPing=function(){
+    if (conn && !isCurrentGuestConn(conn)) return;
     sendGuest({ type:"ping", t0:Date.now() });
-    if (S.joined && Date.now()-S.lastPongAt>12000) onGuestConnLost();
+    if (S.joined && !S.reconnecting && Date.now()-S.lastPongAt>12000)
+      onGuestConnLost(conn);
   };
   sendPing();
   S.pingTimer=setInterval(sendPing, 3000);
@@ -1031,16 +1232,24 @@ function onGuestMessage(msg){
     S.roomInfo=msg;
     if (!S.joined) renderJoinForm();
   }
-  else if (msg.type==="joined"){ S.myId=msg.playerId; S.joined=true; }
+  else if (msg.type==="joined"){
+    S.myId=msg.playerId; S.joined=true;
+    S.reconnecting=false; S.reconnectAttempt=0; hideBanner();
+    clearTimeout(S.reconnectTimer); S.reconnectTimer=null;
+  }
   else if (msg.type==="joinError"){
-    S.joined=false; S.joinError=msg.text;
+    S.joined=false; S.joinError=msg.text; S.reconnecting=false; hideBanner();
     try{ sessionStorage.removeItem("ps-name-"+S.roomId); }catch(e){}
     if (S.roomInfo) renderJoinForm(); else renderJoinError(msg.text);
   }
   else if (msg.type==="welcome"){ /* stav príde hneď po ňom */ }
   else if (msg.type==="song"){ audio.preload(msg.key, msg.url); }
-  else if (msg.type==="options"){ S.options=msg; S.answering=false; renderRoom(); }
-  else if (msg.type==="state"){ onState(msg); }
+  else if (msg.type==="options"){ S.options=msg; S.answering=false; renderRoom(true); }
+  else if (msg.type==="state"){
+    S.reconnecting=false; S.reconnectAttempt=0; hideBanner();
+    clearTimeout(S.reconnectTimer); S.reconnectTimer=null;
+    onState(msg);
+  }
   else if (msg.type==="notice"){ toast(msg.text); }
   else if (msg.type==="pong"){
     var nowMs=Date.now(), rtt=nowMs-msg.t0;
@@ -1049,7 +1258,8 @@ function onGuestMessage(msg){
     S.lastPongAt=nowMs;
   }
   else if (msg.type==="roomClosed"){
-    S.joined=false; clearInterval(S.pingTimer); clearTimeout(S.reconnectTimer);
+    S.joined=false; S.reconnecting=false; hideBanner();
+    clearInterval(S.pingTimer); clearTimeout(S.reconnectTimer);
     renderRoomClosed(msg.text);
   }
 }
@@ -1073,15 +1283,23 @@ function onState(st){
       audio.playAt(hostNow+60, elapsed+60, offset);
   }
   if (!prev || prev.phase!==st.phase) S.startArmed=false;
-  renderRoom();
+  /* Heartbeat/opakovaný rovnaký stav nesmie prekresliť celú
+     obrazovku (preblikávanie, strata ťuknutia na bzučiak). */
+  renderRoom(false);
 }
 
 function renderConnecting(text){
+  if (S.state && (S.joined || S.role==="host")){
+    showBanner("Pripojenie sa obnovuje…"); return; /* hra zostáva */
+  }
+  if (S.view==="connecting" && S.connectingText===text) return;
+  S.view="connecting"; S.connectingText=text; S.renderSig=null;
   app.innerHTML='<h1>3 sekundy <span class="accent">slávy</span></h1>'
     +'<div class="card" style="text-align:center"><div class="spinner"></div>'
     +'<p style="font-weight:800;font-size:1.1rem">'+esc(text)+'</p></div>';
 }
 function renderJoinError(text){
+  S.view="error"; S.connectingText=null; S.renderSig=null; hideBanner();
   app.innerHTML='<h1>3 sekundy <span class="accent">slávy</span></h1>'
     +'<div class="err">'+esc(text)+'</div>'
     +'<button class="btn btn-green" id="retry-btn">Skúsiť znova</button>'
@@ -1091,6 +1309,9 @@ function renderJoinError(text){
   $("#home-btn").addEventListener("click", goHome);
 }
 function renderReconnecting(){
+  if (S.state){ showBanner("Pripojenie sa obnovuje…"); S.view="room"; return; }
+  if (S.view==="connecting" && S.connectingText==="reconnecting") return;
+  S.view="connecting"; S.connectingText="reconnecting"; S.renderSig=null;
   app.innerHTML='<h1>3 sekundy <span class="accent">slávy</span></h1>'
     +'<div class="warn"><strong>Spojenie s hostiteľom sa stratilo.</strong><br>'
     +'Skúšam sa pripojiť znova – tvoje meno a skóre zostanú zachované. '
@@ -1101,6 +1322,7 @@ function renderReconnecting(){
 }
 function renderRoomClosed(text){
   audio.stop();
+  S.view="closed"; S.connectingText=null; S.renderSig=null; hideBanner();
   app.innerHTML='<h1>3 sekundy <span class="accent">slávy</span></h1>'
     +'<div class="warn">'+esc(text||"Hostiteľ zavrel miestnosť.")+'</div>'
     +'<button class="btn btn-green" id="home-btn">Vytvoriť vlastnú miestnosť</button>';
@@ -1108,6 +1330,10 @@ function renderRoomClosed(text){
 }
 function renderJoinForm(){
   var info=S.roomInfo;
+  var existing=$("#guest-name");
+  if (S.view==="join" && existing && !S.joinError) return;
+  if (existing && existing.value.trim()) S.savedName=existing.value.trim();
+  S.view="join"; S.connectingText=null; S.renderSig=null; hideBanner();
   var teamHtml="";
   if (info.mode!=="free"){
     var cap=info.mode==="duel"?1:2;
@@ -1134,7 +1360,9 @@ function renderJoinForm(){
     +'<div style="height:18px"></div>'
     +'<button class="btn btn-green" id="join-btn">Pripojiť sa do miestnosti</button>'
     +'<p class="muted small">Hrá 30-sekundová ukážka priamo v tvojom telefóne, bez Spotify a bez účtu. Výstrih nemusí začínať od začiatku pesničky. Zapni si zvuk.</p>'
+    +audioTestHtml()
     +'</div>';
+  bindAudioTest(app);
   var seg=$("#team-seg");
   if (seg) seg.addEventListener("click", function(e){
     var b=e.target.closest("[data-team]"); if(!b||b.disabled) return;
@@ -1191,10 +1419,13 @@ function inviteHtml(){
 }
 function renderQr(){
   var wrap=$("#qr-wrap"); if(!wrap || !S.inviteUrl) return;
+  if (S.qrForUrl===S.inviteUrl && S.qrSvg){ wrap.innerHTML=S.qrSvg; return; }
   try{
     if (typeof qrcode==="undefined") throw new Error("no-qr");
     var qr=qrcode(0,"M"); qr.addData(S.inviteUrl); qr.make();
-    wrap.innerHTML=qr.createSvgTag({ cellSize:6, margin:6, scalable:true });
+    S.qrSvg=qr.createSvgTag({ cellSize:6, margin:6, scalable:true });
+    S.qrForUrl=S.inviteUrl;
+    wrap.innerHTML=S.qrSvg;
   }catch(e){
     wrap.innerHTML='<p style="color:#111;text-align:center;font-weight:700">QR kód sa nepodarilo vytvoriť.<br>Pošli hosťom odkaz nižšie.</p>';
   }
@@ -1213,8 +1444,22 @@ function scoreboardHtml(st){
   }).join("");
 }
 
-function renderRoom(){
+function roomRenderSig(st){
+  var copy={};
+  Object.keys(st).forEach(function(k){
+    if (k!=="hostNowMs" && k!=="answerMsLeft") copy[k]=st[k];
+  });
+  return JSON.stringify([copy, S.options, S.myId, S.role,
+    audio.isMuted(), S.showInvite, S.startArmed, S.answering, S.inviteUrl]);
+}
+function renderRoom(force){
   var st=S.state; if(!st) return;
+  var sig=roomRenderSig(st);
+  if (force===false && sig===S.renderSig && S.view==="room") return;
+  var phaseChanged = S.lastPhaseRendered!==st.phase;
+  var keepScroll = phaseChanged ? 0 : (window.scrollY||0);
+  S.renderSig=sig; S.view="room"; S.connectingText=null;
+  S.lastPhaseRendered=st.phase;
   var my=me();
   var isHost=S.role==="host";
   var html='<div class="topbar"><div class="grow">'
@@ -1231,8 +1476,9 @@ function renderRoom(){
     html+='<div class="card"><h2>Miestnosť hostiteľa '+esc(st.hostName)+'</h2>'
       +playersHtml(st,false)
       +(isHost
-        ? '<div class="warn" style="margin-bottom:0">Nechaj túto stránku otvorenú počas celej hry – miestnosť beží v tvojom prehliadači. Ak ju zavrieš, hra pre hostí skončí.</div>'
+        ? '<div class="warn">Nechaj túto stránku otvorenú počas celej hry – miestnosť beží v tvojom prehliadači. Ak ju zavrieš, hra pre hostí skončí.</div>'
         : '<p class="muted">Čaká sa na hostiteľa, kým začne hru. Zapni si zvuk na telefóne.</p>')
+      +audioTestHtml()
       +'</div>';
     if (isHost){
       var err=S.engine ? S.engine.lobbyCheck() : null;
@@ -1332,7 +1578,10 @@ function renderRoom(){
   app.innerHTML=html;
   renderQr();
   bindRoomButtons();
+  bindAudioTest(app);
   startTick();
+  if (phaseChanged) window.scrollTo(0,0);
+  else if (keepScroll) window.scrollTo(0,keepScroll);
 }
 
 function bindRoomButtons(){
@@ -1442,20 +1691,46 @@ function startTick(){
 
 /* ---------- ukončenie relácie / návrat domov ---------- */
 function stopSession(){
+  ++S.gen; /* udalosti zo starej relácie už nesmú nič prepísať */
   clearInterval(S.pingTimer); clearInterval(S.tickTimer);
-  clearTimeout(S.reconnectTimer);
-  audio.stop();
-  if (S.peer){ try{ S.peer.destroy(); }catch(e){} }
+  clearTimeout(S.reconnectTimer); S.reconnectTimer=null;
+  Object.keys(S.pendingDisconnect).forEach(function(t){
+    clearTimeout(S.pendingDisconnect[t]);
+  });
+  S.pendingDisconnect={};
+  audio.stop(); hideBanner();
+  if (S.conn){ detach(S.conn); try{ S.conn.close(); }catch(e){} }
+  Object.keys(S.connsByToken).forEach(function(t){
+    detach(S.connsByToken[t]);
+    try{ S.connsByToken[t].close(); }catch(e){}
+  });
+  if (S.peer){ detach(S.peer); try{ S.peer.destroy(); }catch(e){} }
   S.peer=null; S.engine=null; S.conn=null; S.connsByToken={}; S.connsByPlayerId={};
   S.role=null; S.state=null; S.options=null; S.joined=false; S.showInvite=false;
+  S.reconnecting=false; S.renderSig=null; S.connectingText=null;
+  S.lastPhaseRendered=null;
 }
 function goHome(){
   stopSession();
   try{ history.replaceState(null,"",location.href.split("#")[0]); }catch(e){}
   renderHome();
 }
-window.addEventListener("beforeunload", function(){
-  if (S.role==="host" && S.engine) S.engine.close();
+/* Zámerne žiadny beforeunload roomClosed: reload/zahodenie tabu
+   na telefóne hostiteľa by hosťom zavrelo hru a ukázalo tvorenie
+   miestnosti. Miestnosť sa po návrate obnoví pod tým istým ID a
+   hostia sa sami znovupripoja. roomClosed posiela len explicitné
+   tlačidlo "Zavrieť miestnosť". */
+document.addEventListener("visibilitychange", function(){
+  if (document.visibilityState!=="visible") return;
+  /* Návrat na obrazovku nikdy neprepína pohľad, len skontroluje
+     spojenie a prípadne spustí znovupripojenie pod bannerom. */
+  if (S.role==="guest" && S.joined && !S.reconnecting &&
+      Date.now()-S.lastPongAt>12000)
+    onGuestConnLost(S.conn);
+  if (S.role==="host" && S.peer && S.peer.disconnected && S.engine){
+    showBanner("Pripojenie sa obnovuje… hra pokračuje, noví hostia sa zatiaľ nemusia pripojiť.");
+    try{ S.peer.reconnect(); }catch(e){}
+  }
 });
 </script>
 <script>
@@ -1738,6 +2013,73 @@ function runSelftest(){
       });
   });
 
+  step(function(){
+    /* Stabilita obrazovky: opakované disconnect/reconnect +
+       heartbeat počas pesničky nesmú prepnúť pohľad na tvorenie
+       miestnosti ani prekresliť bzučiak. */
+    var fakeBase=Date.now();
+    function fakeState(hostNow){
+      return { type:"state", phase:"playing", mode:"free",
+        categories:["sk-klasiky"], songCount:10, hostName:"Host",
+        roundIndex:0, totalSongs:10, categoryName:"Slovenské klasiky",
+        songKey:"0:0:test", elapsedBaseMs:1000, startAtMs:null,
+        playingSinceMs:fakeBase-1000, hostNowMs:hostNow,
+        buzzedBy:null, buzzedById:null, answerMsLeft:null,
+        teamScores:[0,0], reveal:null, ranking:null,
+        players:[
+          { id:"p1", name:"Host", team:null, isHost:true, score:0,
+            correct:0, wrong:0, connected:true, lobbyReady:true,
+            audioReady:true, audioError:null, buzzed:false },
+          { id:"p2", name:"Hosť", team:null, isHost:false, score:0,
+            correct:0, wrong:0, connected:true, lobbyReady:true,
+            audioReady:true, audioError:null, buzzed:false } ] };
+    }
+    S.role="guest"; S.joined=true; S.myId="p2"; S.options=null;
+    S.state=fakeState(Date.now()); S.renderSig=null;
+    S.reconnecting=false; S.lastPhaseRendered=null;
+    renderRoom(true);
+    check("simulácia: hra je na obrazovke",
+      app.innerHTML.indexOf("BZUČ")>=0);
+    var buzz=$("#buzz-btn"); buzz.setAttribute("data-marker","1");
+    onState(fakeState(Date.now()+3000)); /* heartbeat, len iný čas */
+    check("heartbeat neprekreslí obrazovku ani bzučiak",
+      $("#buzz-btn")===buzz && buzz.getAttribute("data-marker")==="1");
+    onGuestConnLost({ stale:true }); /* staré spojenie po zničení */
+    check("staré spojenie nezhodí hru do znovupripojovania",
+      !S.reconnecting && app.innerHTML.indexOf("BZUČ")>=0);
+    var fakeConn={ open:false }; S.conn=fakeConn;
+    onGuestConnLost(fakeConn);
+    onGuestConnLost(fakeConn);
+    onGuestConnLost(fakeConn);
+    check("opakovaný výpadok: hra zostáva, len banner",
+      app.innerHTML.indexOf("BZUČ")>=0 &&
+      app.innerHTML.indexOf("Vytvoriť miestnosť")<0 &&
+      !$("#conn-banner").classList.contains("hidden") &&
+      S.view==="room");
+    renderConnecting("Pripájam ťa späť do miestnosti…");
+    check("znovupripojovanie neprepne pohľad z hry",
+      app.innerHTML.indexOf("BZUČ")>=0 && S.view==="room");
+    onGuestMessage(fakeState(Date.now())); /* stav sa vrátil */
+    check("po návrate spojenia banner zmizne a hra pokračuje",
+      $("#conn-banner").classList.contains("hidden") &&
+      app.innerHTML.indexOf("BZUČ")>=0 && !S.reconnecting);
+    /* hostiteľ: staré spojenie hosťa nesmie odpojiť nové */
+    S.role="host";
+    var oldConn={}, newConn={};
+    S.connsByToken={ "tok":newConn };
+    check("hostiteľ ignoruje close starého spojenia hosťa",
+      isCurrentHostConn("tok", oldConn)===false &&
+      isCurrentHostConn("tok", newConn)===true);
+    var wavBin=atob(stereoWavUrl(1,1,660,0.1).split(",")[1]);
+    check("stereo test WAV má 2 kanály",
+      wavBin.charCodeAt(22)===2 && wavBin.charCodeAt(23)===0);
+    clearTimeout(S.reconnectTimer); clearInterval(S.pingTimer);
+    clearInterval(S.tickTimer);
+    S.role=null; S.state=null; S.conn=null; S.connsByToken={};
+    S.joined=false; S.reconnecting=false; S.renderSig=null;
+    hideBanner();
+  });
+
   chain.then(function(){ renderSelftest(results); })
        .catch(function(err){
          results.push({ name:"selftest dobehol bez chyby ("+err.message+")", pass:false });
@@ -1782,6 +2124,7 @@ function boot(){
   renderHome();
 }
 window.addEventListener("hashchange", function(){
+  /* Počas relácie hash nikdy neprepína obrazovku. */
   if (!S.role) boot();
 });
 boot();

@@ -293,7 +293,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
    začiatku pesničky.
    ============================================================ */
 
-var GAME_VERSION = "v8 · 26. 12. 2026";
+var GAME_VERSION = "v9 · 26. 12. 2026";
 /* Verzia protokolu miestnosti. Nesie ju pozvánka (&p=), hello/join
    aj odpovede hostiteľa. Hosť so staršou stránkou z cache dostane
    jasnú hlášku a obnovenie stránky, nie tiché zlyhanie. Protokol 2
@@ -1499,7 +1499,7 @@ window.addEventListener("popstate", function(){
   if (S.role==="host") requestCloseRoom(); else requestLeaveRoom();
 });
 
-/* Pozvánka pre hostí: ?v=8 je cache-bust (hosť so starou stránkou
+/* Pozvánka pre hostí: ?v=9 je cache-bust (hosť so starou stránkou
    v cache si vynúti načítanie aktuálnej), &p= je verzia protokolu,
    &t=s vlastný server / &t=m&b=N záložný MQTT broker, na ktorom
    hostiteľ práve je. Staré odkazy (#room=…&b=N) fungujú ďalej. */
@@ -1507,7 +1507,7 @@ function inviteUrlFor(roomId, brokerIdx, transport){
   var base=location.href.split("#")[0].split("?")[0];
   var hash="#room="+roomId+"&p="+PROTOCOL
     +(transport==="server" ? "&t=s" : "&t=m&b="+(brokerIdx||0));
-  return base+"?v=8"+hash;
+  return base+"?v=9"+hash;
 }
 function endpointKey(ep){
   if (!ep) return "-";
@@ -1579,7 +1579,7 @@ function diagHtml(){
      ps3/v1/<hash>/g/<tok>  hostiteľ -> jeden hosť (možnosti)
      ps3/v1/<hash>/presence hostiteľ -> všetci (retained heartbeat)
    ============================================================ */
-var ROOM_SERVER_URL = "";
+var ROOM_SERVER_URL = "wss://3-sekundy-slavy-rooms.filipacko.workers.dev";
 var BROKERS = [
   { name:"EMQX",      url:"wss://broker.emqx.io:8084/mqtt" },
   { name:"HiveMQ",    url:"wss://broker.hivemq.com:8884/mqtt" },
@@ -3522,7 +3522,7 @@ function renderJoinError(text, kind){
    odkazu na miestnosť. */
 function reloadFreshPage(){
   var base=location.href.split("#")[0].split("?")[0];
-  location.href=base+"?v=8&cb="+Date.now()+location.hash;
+  location.href=base+"?v=9&cb="+Date.now()+location.hash;
 }
 function renderReconnecting(){
   if (S.state){ showBanner("Pripojenie sa obnovuje…"); S.view="room"; return; }
@@ -4155,11 +4155,14 @@ function runSelftest(){
   check("body: −30/s po 3 s", pointsForTime(13000)===700);
   check("body: minimum 100", pointsForTime(60000)===100);
   check("odkaz pre hostí nesie cache-bust, protokol aj broker",
-    /\?v=8#room=ps3-test&p=2&t=m&b=1$/.test(inviteUrlFor("ps3-test",1,"mqtt")));
+    /\?v=9#room=ps3-test&p=2&t=m&b=1$/.test(inviteUrlFor("ps3-test",1,"mqtt")));
   check("odkaz na vlastný server nesie &t=s",
-    /\?v=8#room=ps3-test&p=2&t=s$/.test(inviteUrlFor("ps3-test",null,"server")));
+    /\?v=9#room=ps3-test&p=2&t=s$/.test(inviteUrlFor("ps3-test",null,"server")));
   check("4 verejné MQTT brokery bez účtu (len záloha)", BROKERS.length===4 &&
     BROKERS.every(function(b){ return b.url.indexOf("wss://")===0; }));
+  check("vlastný server je primárny, MQTT brokery len záloha",
+    ROOM_SERVER_URL==="wss://3-sekundy-slavy-rooms.filipacko.workers.dev" &&
+    endpointOrder(null).map(endpointKey).join(",")==="s,m0,m1,m2,m3");
   check("poradie brokerov začína zvoleným",
     brokerOrder(2).join(",")==="2,0,1,3" && brokerOrder(null).join(",")==="0,1,2,3");
   check("poradie endpointov: pozvánka prvá, potom server a brokery",
@@ -4754,7 +4757,7 @@ function runSelftest(){
       check("prepnutie na záložný broker vytvorí miestnosť",
         !!S.engine && S.brokerIdx===1);
       check("pozvánka nesie cache-bust, protokol, broker a 128-bitové ID",
-        /\?v=8#room=[0-9a-f]{32}&p=2&t=m&b=1$/.test(S.inviteUrl));
+        /\?v=9#room=[0-9a-f]{32}&p=2&t=m&b=1$/.test(S.inviteUrl));
       check("QR kód sa vytvoril bez CDN",
         !!($("#qr-wrap") && $("#qr-wrap").innerHTML.indexOf("<svg")>=0));
       /* 4. výpadok brokera hostiteľa v lobby: banner, miestnosť

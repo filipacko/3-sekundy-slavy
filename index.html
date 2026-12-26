@@ -240,6 +240,24 @@
   .search-row{display:flex;gap:8px}
   .search-row input{flex:1;min-width:0}
   .search-row .btn{width:auto;flex:none;padding-left:22px;padding-right:22px}
+  .host-controls{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 4px}
+  .host-controls button{
+    flex:1;min-width:100px;border:1px solid var(--line);background:var(--panel2);
+    color:var(--text);border-radius:999px;padding:12px 10px;font-weight:800;
+    font-size:.95rem;cursor:pointer;min-height:48px;
+  }
+  .host-controls button:active{border-color:var(--amber)}
+  .paused-banner{
+    background:#33270a;border:1.5px solid var(--amber);color:#ffe1a1;
+    border-radius:16px;padding:16px;margin:14px 0;text-align:center;
+    font-weight:900;font-size:1.2rem;line-height:1.4;
+  }
+  .gen-progress{margin:12px 0}
+  .gen-bar{height:12px;background:var(--panel2);border-radius:999px;overflow:hidden;border:1px solid var(--line)}
+  .gen-bar>div{height:100%;background:var(--green);width:0%;border-radius:999px;transition:width .3s ease}
+  details.manual{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
+  details.manual summary{font-weight:800;cursor:pointer;padding:8px 0;min-height:44px}
+  .version-line{color:var(--muted);font-size:.85rem;font-weight:700;margin:2px 0 0}
 </style>
 </head>
 <body>
@@ -275,6 +293,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
    začiatku pesničky.
    ============================================================ */
 
+var GAME_VERSION = "v7 · 26. 12. 2026";
 var CATEGORIES = [
   { id:"sk-klasiky", name:"Slovenské klasiky", hint:"Elán, Team, Žbirka, Gombitová…" },
   { id:"cs-hity", name:"Československé hity", hint:"80. a 90. roky: Lucie, Gott, Olympic…" },
@@ -418,6 +437,10 @@ function createHostEngine(opts){
   var revealInfo = null;
   var timers = [];
   var replacements = 0;
+  var manualReplacements = 0;
+  var paused = false, pausedAnswerLeftMs = null;
+  var everPlayedIdx = {};   /* pesničky hrané v tejto miestnosti (aj odvety) */
+  var kickedTokens = {};
   var closed = false;
 
   function later(ms, fn){ var t=setTimeout(fn,ms); timers.push(t); return t; }
@@ -443,7 +466,7 @@ function createHostEngine(opts){
 
   function publicState(){
     var st = {
-      type:"state", phase:phase, mode:config.mode,
+      type:"state", phase:phase, paused:paused, mode:config.mode,
       categories:config.categories, categoryNames:categoryNames,
       maxPlayers:timing.maxPlayers, songCount:config.songCount,
       hostName:config.hostName,
@@ -539,6 +562,17 @@ function createHostEngine(opts){
     return null;
   }
 
+  function uniqueName(name, exclude){
+    var base=String(name||"Hráč").trim().slice(0,20)||"Hráč";
+    var taken={};
+    players.forEach(function(p){ if (p!==exclude) taken[p.name.toLowerCase()]=true; });
+    if (!taken[base.toLowerCase()]) return base;
+    for (var i=2;i<100;i++){
+      var cand=base.slice(0,16)+" ("+i+")";
+      if (!taken[cand.toLowerCase()]) return cand;
+    }
+    return base;
+  }
   function addPlayer(token, name, team, isHost){
     var p = { id:"p"+(nextId++), token:token, name:name, team:team, isHost:!!isHost,
       score:0, correct:0, wrong:0, streak:0, bestStreak:0, fastestMs:null,
@@ -594,8 +628,10 @@ function createHostEngine(opts){
   }
   function loadSong(){
     clearTimers();
+    paused=false; pausedAnswerLeftMs=null;
     activeBuzz=null; revealInfo=null; elapsedBaseMs=0; playingSinceMs=null; startAtMs=null;
     var trackIdx = playlist[roundIndex];
+    everPlayedIdx[trackIdx]=true;
     round = { trackIdx:trackIdx, optionIdxs:buildOptions(trackIdx),
       buzzedKeys:[], revision:replacements,
       key: roundIndex+":"+replacements+":"+randHex(3),
@@ -618,14 +654,15 @@ function createHostEngine(opts){
       replaceSong("Ukážku sa nepodarilo načítať, mením pesničku.");
     });
   }
-  function replaceSong(reason){
-    if (replacements>=3){
+  function replaceSong(reason, manual){
+    if (!manual && replacements>=3){
       /* Ani tretia náhrada nevyšla: odhalíme bez bodov a ideme ďalej. */
       revealInfo = revealData(null, 0, "Ukážku sa nepodarilo načítať ani po výmenách. Pesnička sa preskakuje bez bodov.");
       phase="reveal"; broadcastState(); return;
     }
     replacements++;
-    var candidates = pool().filter(function(i){ return !usedIdx[i]; });
+    var candidates = pool().filter(function(i){ return !usedIdx[i] && !everPlayedIdx[i]; });
+    if (!candidates.length) candidates = pool().filter(function(i){ return !usedIdx[i]; });
     if (!candidates.length) candidates = pool();
     var idx = candidates[Math.floor(rng()*candidates.length)];
     usedIdx[idx]=true;
@@ -699,7 +736,7 @@ function createHostEngine(opts){
 
   /* ---- akcie hráčov (hosť aj hostiteľ) ---- */
   function handleBuzz(p, msg){
-    if (phase!=="playing" || !round || msg.key!==round.key) return;
+    if (paused || phase!=="playing" || !round || msg.key!==round.key) return;
     if (p.audioReadyKey!==round.key) return;
     var key=buzzKey(p);
     if (round.buzzedKeys.indexOf(key)>=0) return;
@@ -714,12 +751,12 @@ function createHostEngine(opts){
     else sendTo(p, optionsMsg());
     broadcastState();
     later(timing.answerMs, function(){
-      if (phase==="buzzed" && activeBuzz && activeBuzz.playerId===p.id)
+      if (!paused && phase==="buzzed" && activeBuzz && activeBuzz.playerId===p.id)
         buzzFail(p, p.name+" nestihol odpovedať (−"+timing.wrongPenalty+").", true);
     });
   }
   function handleAnswer(p, msg){
-    if (phase!=="buzzed" || !activeBuzz || activeBuzz.playerId!==p.id) return;
+    if (paused || phase!=="buzzed" || !activeBuzz || activeBuzz.playerId!==p.id) return;
     if (!round || msg.key!==round.key) return;
     clearTimers();
     var chosen = round.optionIdxs[msg.optionIndex];
@@ -759,7 +796,7 @@ function createHostEngine(opts){
       var existing = byToken[token];
       if (existing && !existing.isHost){
         existing.connected=true; existing.lastSeenMs=now();
-        if (msg.name) existing.name=String(msg.name).slice(0,20);
+        if (msg.name) existing.name=uniqueName(msg.name, existing);
         reply({ type:"joined", playerId:existing.id });
         welcome(existing);
         return;
@@ -769,8 +806,11 @@ function createHostEngine(opts){
       var team = config.mode==="free" ? null : (msg.team===1?1:0);
       var err = checkJoin(team, false);
       if (err){ reply({ type:"joinError", text:err }); return; }
-      var dup = players.some(function(p){ return p.name.toLowerCase()===name.toLowerCase(); });
-      if (dup) name = name+" (2)";
+      if (kickedTokens[token]){
+        reply({ type:"joinError", text:"Hostiteľ ťa z tejto miestnosti vyhodil." });
+        return;
+      }
+      name = uniqueName(name);
       var p = addPlayer(token, name, team, false);
       reply({ type:"joined", playerId:p.id });
       welcome(p);
@@ -807,16 +847,20 @@ function createHostEngine(opts){
     players.forEach(function(p){
       p.score=0;p.correct=0;p.wrong=0;p.streak=0;p.bestStreak=0;p.fastestMs=null;
     });
-    var p = shuffle(pool(), rng);
-    playlist = p.slice(0, Math.min(config.songCount, p.length));
+    var all = shuffle(pool(), rng);
+    var fresh = all.filter(function(i){ return !everPlayedIdx[i]; });
+    var played = all.filter(function(i){ return everPlayedIdx[i]; });
+    /* V jednej miestnosti sa pesničky neopakujú, kým sa okruh
+       nevyčerpá – odveta pokračuje v nehraných, ak ich je dosť. */
+    playlist = fresh.concat(played).slice(0, Math.min(config.songCount, all.length));
     usedIdx={}; playlist.forEach(function(i){ usedIdx[i]=true; });
-    roundIndex=0; replacements=0;
+    roundIndex=0; replacements=0; manualReplacements=0; paused=false;
     loadSong();
     return null;
   }
   function nextSong(){
     if (phase!=="reveal") return;
-    replacements=0;
+    replacements=0; manualReplacements=0; paused=false;
     if (roundIndex+1>=playlist.length){
       phase="finished"; activeBuzz=null; broadcastState();
     } else {
@@ -825,8 +869,66 @@ function createHostEngine(opts){
   }
   function backToLobby(){
     clearTimers(); phase="lobby"; round=null; activeBuzz=null; revealInfo=null;
+    paused=false; pausedAnswerLeftMs=null;
     players.forEach(function(p){ p.lobbyReady=p.isHost; });
     broadcastState();
+  }
+  /* ---- ovládanie hostiteľa počas hry ---- */
+  function pauseGame(){
+    if (paused) return false;
+    if (phase==="playing"){
+      elapsedBaseMs=elapsedNowMs(); playingSinceMs=null; clearTimers();
+    } else if (phase==="countdown"){
+      clearTimers(); startAtMs=null;
+    } else if (phase==="buzzed" && activeBuzz){
+      pausedAnswerLeftMs=Math.max(0, activeBuzz.deadlineMs-now()); clearTimers();
+    } else return false;
+    paused=true; broadcastState();
+    opts.broadcast({ type:"notice", text:"Hostiteľ pozastavil hru." });
+    return true;
+  }
+  function resumeGame(){
+    if (!paused) return false;
+    paused=false;
+    if (phase==="buzzed" && activeBuzz){
+      activeBuzz.deadlineMs=now()+(pausedAnswerLeftMs==null?timing.answerMs:pausedAnswerLeftMs);
+      pausedAnswerLeftMs=null;
+      var pid=activeBuzz.playerId, pname=(playerById(pid)||{}).name||"Hráč";
+      broadcastState();
+      later(Math.max(0,activeBuzz.deadlineMs-now()), function(){
+        if (!paused && phase==="buzzed" && activeBuzz && activeBuzz.playerId===pid)
+          buzzFail(playerById(pid), pname+" nestihol odpovedať (−"+timing.wrongPenalty+").", true);
+      });
+    } else if (phase==="playing" || phase==="countdown"){
+      beginCountdown(true); /* krátky odpočet, potom hrá ďalej od pauzy */
+    } else broadcastState();
+    return true;
+  }
+  function skipSong(){
+    if (!round || ["loading","countdown","playing","buzzed"].indexOf(phase)<0) return false;
+    clearTimers(); activeBuzz=null; paused=false; pausedAnswerLeftMs=null;
+    elapsedBaseMs=elapsedNowMs(); playingSinceMs=null;
+    revealInfo=revealData(null, 0, "Hostiteľ preskočil pesničku.");
+    phase="reveal"; broadcastState();
+    return true;
+  }
+  function replaceCurrentSong(){
+    if (!round || ["loading","countdown","playing","buzzed"].indexOf(phase)<0) return false;
+    if (manualReplacements>=10) return false;
+    manualReplacements++; paused=false; pausedAnswerLeftMs=null;
+    replaceSong("Hostiteľ vymenil ukážku za inú pesničku.", true);
+    return true;
+  }
+  function kickPlayer(playerId){
+    if (phase!=="lobby") return false;
+    var p=playerById(playerId);
+    if (!p || p.isHost) return false;
+    kickedTokens[p.token]=true;
+    sendTo(p, { type:"kicked", text:"Hostiteľ ťa vyhodil z miestnosti." });
+    players=players.filter(function(x){ return x!==p; });
+    delete byToken[p.token];
+    broadcastState();
+    return true;
   }
   function close(){
     closed=true; clearTimers(); clearInterval(sweepTimer);
@@ -842,8 +944,12 @@ function createHostEngine(opts){
     hostAnswer:function(key,idx){ handleAnswer(hostPlayer,{key:key,optionIndex:idx}); },
     hostReady:function(key,ok,error){ handleReady(hostPlayer,{key:key,ok:ok,error:error}); },
     startGame:startGame, nextSong:nextSong, backToLobby:backToLobby, close:close,
+    pauseGame:pauseGame, resumeGame:resumeGame, skipSong:skipSong,
+    replaceCurrentSong:replaceCurrentSong, kickPlayer:kickPlayer,
     /* len pre selftest */
-    _debug:function(){ return { phase:phase, round:round, players:players }; }
+    _debug:function(){ return { phase:phase, round:round, players:players,
+      paused:paused, playlist:playlist.slice(),
+      everPlayed:Object.keys(everPlayedIdx).length }; }
   };
 }
 </script>
@@ -1469,8 +1575,10 @@ function clearConnectTimers(){
   S.joinAckTimer=null;
 }
 function requestWakeLock(){
-  /* Hostiteľov telefón nemá počas párty zaspať – miestnosť
-     beží v jeho prehliadači. */
+  /* Telefón nemá počas párty zaspať – hostiteľovi beží miestnosť
+     v prehliadači a hosťovi by zhasnutá obrazovka vypla zvuk.
+     Kde to prehliadač nedovolí (napr. staršie Safari), hra beží
+     ďalej bez wake locku. */
   try{
     if (navigator.wakeLock && !S.wakeLock)
       navigator.wakeLock.request("screen").then(function(lock){
@@ -1666,6 +1774,7 @@ function renderHome(errorText){
   app.innerHTML =
     '<h1>3 sekundy <span class="accent">slávy</span></h1>'
     + '<p class="muted">Párty hra s bzučiakmi na telefónoch. Vytvor miestnosť, pošli hosťom odkaz alebo ukáž QR kód – otvoria ho v prehliadači, zadajú meno a hrajú. Bez účtu, bez kódu miestnosti.</p>'
+    + '<p class="version-line">Verzia hry: '+GAME_VERSION+' · ak tu vidíš staršiu verziu, zatvor tab a otvor odkaz znova.</p>'
     + (errorText ? '<div class="err">'+esc(errorText)+'</div>' : '')
     + (errorText && S.lastCreateConfig
         ? '<button class="btn btn-green" id="create-retry-btn">Skúsiť znova</button><div style="height:14px"></div>'
@@ -1686,12 +1795,12 @@ function renderHome(errorText){
     +   '<p class="muted small">Miestnosť beží v tvojom prehliadači – nechaj túto stránku otvorenú počas celej hry. Hrá 30-sekundová ukážka priamo v telefóne každého hráča, bez Spotify. Výstrih je pevný od poskytovateľa a nemusí začínať od začiatku pesničky.</p>'
     + '</div>'
     + '<div class="card"><h2>Moje okruhy pesničiek</h2>'
-    + '<p class="muted" style="margin-top:0">Vytvor si vlastný okruh z akýchkoľvek pesničiek – vyhľadaj ich, '
-    + 'pridaj aspoň '+MIN_CUSTOM_TRACKS+' s ukážkou a okruh sa uloží v tomto prehliadači. '
-    + 'Pri tvorení miestnosti ho vyberieš medzi kategóriami a môžeš ho kombinovať s hotovými. '
-    + 'Hostia okruh u seba mať nemusia.</p>'
+    + '<p class="muted" style="margin-top:0">Napíš frázu, napríklad „svetové hity all time“, '
+    + 'a hra sama vytvorí okruh s desiatkami pesničiek (cieľ 60–100). '
+    + 'Okruh sa uloží v tomto prehliadači, pri tvorení miestnosti ho vyberieš medzi kategóriami '
+    + 'a môžeš ho kombinovať s hotovými. Hostia okruh u seba mať nemusia.</p>'
     + customListHtml
-    + '<button class="btn btn-ghost" id="custom-new-btn">+ Vytvoriť vlastný okruh</button></div>'
+    + '<button class="btn btn-ghost" id="custom-new-btn">+ Vytvoriť okruh z frázy</button></div>'
     + '<div class="card"><h2>Si hosť?</h2>'
     + '<p class="muted">Potrebuješ odkaz alebo QR kód od hostiteľa. Otvor ho v prehliadači telefónu a zadaj len svoje meno – žiadny kód miestnosti sa nezadáva.</p></div>'
     + '<div class="card"><h2>Zvuk slúchadiel</h2>'+audioTestHtml()+'</div>';
@@ -1771,26 +1880,394 @@ function renderHome(errorText){
   });
 }
 
+/* ---------- generovanie okruhu z frázy ----------
+   Hostiteľ napíše frázu („svetové hity all time“) a hra sama
+   poskladá veľký okruh: viacero vyhľadávaní cez Apple iTunes
+   Search API odvodených z frázy (preklad slovenských pojmov,
+   desaťročie, žáner) + kurátorskí interpreti pre bežné témy,
+   ktorých najznámejšie skladby sa vyhľadajú. Len skladby
+   s overenou ukážkou, bez karaoke/tribute/remixov, max 3 od
+   jedného interpreta, cieľ 60–100 pesničiek. */
+var GEN_TARGET = 100, GEN_MIN = 30;
+function normalizeText(s){
+  return String(s||"").toLowerCase().normalize("NFD")
+    .replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim();
+}
+var THEME_ARTISTS = [
+ { keys:["svetove hity","greatest hits","all time","najvacsie hity","svetove","world hits"],
+   label:"svetové hity", country:"US",
+   queries:["greatest hits of all time","best songs of all time","top hits all time","greatest hits"],
+   artists:["Queen","Michael Jackson","ABBA","The Beatles","Elton John","Whitney Houston","Madonna","Bon Jovi","U2","Coldplay","Adele","Ed Sheeran","Beyoncé","Bruno Mars","Imagine Dragons","Maroon 5","Shakira","Eminem","AC/DC","Guns N' Roses","Céline Dion","Mariah Carey","Britney Spears","Backstreet Boys","Lady Gaga","Katy Perry","Taylor Swift","The Weeknd","Dua Lipa","Billie Eilish"] },
+ { keys:["slovenske","slovak","slovensko"],
+   label:"slovenské hity", country:"SK",
+   queries:["slovenské hity","najväčšie slovenské hity"],
+   artists:["Elán","Team","Miro Žbirka","Marika Gombitová","Richard Müller","IMT Smile","No Name","Hex","Desmod","Tublatanka","Peter Nagy","Pavol Hammel","Modus","Polemic","Peha","Vidiek","Katarína Knechtová","Jana Kirschner","Adam Ďurica","Sima Martausová"] },
+ { keys:["ceske","ceskoslovenske","czech","cesko"],
+   label:"české a československé hity", country:"SK",
+   queries:["české hity","největší české hity","československé hity"],
+   artists:["Karel Gott","Lucie","Olympic","Helena Vondráčková","Hana Zagorová","Kabát","Chinaski","Buty","Wanastowi Vjecy","Lucie Bílá","Jaromír Nohavica","Michal David","Katapult","Mňága a Žďorp","Kryštof","Mandrage","Ewa Farna","Marek Ztracený"] },
+ { keys:["ludovky","ludove","folk","folklor"],
+   label:"ľudovky", country:"SK",
+   queries:["slovenské ľudové piesne","ľudovky","ľudová hudba Slovensko","slovak folk songs"],
+   artists:["Kandráčovci","Hrdza","Štefan Štec","Jadranka","SĽUK","Lúčnica","FS Technik","Kollárovci","Cigánski diabli","Diabolské husle"] },
+ { keys:["rock"],
+   label:"rock", country:"US",
+   queries:["greatest rock songs","best rock hits","classic rock hits"],
+   artists:["Queen","AC/DC","Guns N' Roses","Metallica","Nirvana","Led Zeppelin","Pink Floyd","The Rolling Stones","Bon Jovi","U2","Coldplay","Imagine Dragons","Linkin Park","Red Hot Chili Peppers","Foo Fighters","Green Day","Aerosmith","Deep Purple","Black Sabbath","The Doors"] },
+ { keys:["metal","heavy metal","hard rock"],
+   label:"metal", country:"US",
+   queries:["greatest metal songs","best heavy metal"],
+   artists:["Metallica","Iron Maiden","Black Sabbath","Judas Priest","Slipknot","System of a Down","Rammstein","Motörhead","Pantera","Megadeth","Slayer","Nightwish","Sabaton","Powerwolf","Avenged Sevenfold","Disturbed"] },
+ { keys:["80 roky","80s","osemdesiate","eighties"],
+   label:"80. roky", country:"US",
+   queries:["80s hits","best of 80s","greatest 80s songs"],
+   artists:["Michael Jackson","Madonna","Queen","ABBA","Bon Jovi","a-ha","Toto","Whitney Houston","George Michael","Cyndi Lauper","Eurythmics","Depeche Mode","Modern Talking","Rick Astley","Pet Shop Boys","U2","Dire Straits","Bryan Adams","Tina Turner","Europe"] },
+ { keys:["90 roky","90s","devatdesiate","nineties","eurodance"],
+   label:"90. roky", country:"US",
+   queries:["90s hits","best of 90s","eurodance hits"],
+   artists:["Backstreet Boys","Spice Girls","Britney Spears","Ace of Base","Haddaway","Snap!","Culture Beat","Corona","La Bouche","2 Unlimited","Mr. President","Nirvana","Metallica","Bon Jovi","Whitney Houston","Céline Dion","Mariah Carey","Ricky Martin","Shania Twain","Aqua"] },
+ { keys:["2000s","2000 roky","nulté","nulte"],
+   label:"hity 2000s", country:"US",
+   queries:["2000s hits","best of 2000s","2000s pop hits"],
+   artists:["Eminem","Shakira","Coldplay","Beyoncé","Britney Spears","Lady Gaga","Rihanna","Black Eyed Peas","Linkin Park","Avril Lavigne","Justin Timberlake","Katy Perry","Maroon 5","Usher","Alicia Keys","Amy Winehouse","Green Day","Outkast","Nelly","Kylie Minogue"] },
+ { keys:["2010s","2010 roky","dnesne hity","moderne hity","sucasne hity","nove hity"],
+   label:"moderné hity", country:"US",
+   queries:["top hits 2010s","best pop hits","top 40 hits"],
+   artists:["Ed Sheeran","Taylor Swift","Bruno Mars","Adele","Imagine Dragons","Dua Lipa","The Weeknd","Billie Eilish","Ariana Grande","Justin Bieber","Shawn Mendes","OneRepublic","Maroon 5","Coldplay","Rihanna","Katy Perry","Lady Gaga","Sia","Avicii","Calvin Harris"] },
+ { keys:["rap","hip hop","hiphop"],
+   label:"rap", country:"US",
+   queries:["greatest hip hop songs","best rap hits"],
+   artists:["Eminem","2Pac","The Notorious B.I.G.","Snoop Dogg","Dr. Dre","Jay-Z","Kanye West","50 Cent","Kendrick Lamar","Drake","Outkast","Run-DMC","Beastie Boys","Ice Cube","Nas","Wu-Tang Clan"] },
+ { keys:["slovensky rap","cesky rap","sk rap","cz rap"],
+   label:"slovenský a český rap", country:"SK",
+   queries:["slovenský rap","český rap"],
+   artists:["Kontrafakt","Rytmus","H16","Majk Spirit","Separ","Kali","Ego","Pil C","Strapo","Vec","Chaozz","PSH","Orion","Vladimir 518","Rest","Paulie Garand","Ektor","DMS"] },
+ { keys:["polsky rap","polish rap","polska"],
+   label:"poľský rap", country:"PL",
+   queries:["polski rap klasyka","polish hip hop classics"],
+   artists:["Paktofonika","Peja","Molesta","O.S.T.R.","Kaliber 44","Eldo","Grammatik","Hemp Gru","Tede","Paluch","KęKę","Quebonafide","Taco Hemingway","Mata","Białas","Sitek"] },
+ { keys:["filmove","soundtrack","film","movie","serial"],
+   label:"filmové soundtracky", country:"US",
+   queries:["movie soundtrack hits","greatest movie songs","film soundtrack best of"],
+   artists:["Hans Zimmer","John Williams","Ennio Morricone","Céline Dion","Whitney Houston","Bryan Adams","Aerosmith","Roxette","Berlin","Joe Cocker","Bill Medley","Kenny Loggins","Survivor","Ray Parker Jr.","Idina Menzel","Pharrell Williams"] },
+ { keys:["detske","deti","rozpravkove","kids","children"],
+   label:"detské pesničky", country:"SK",
+   queries:["detské pesničky","pesničky pre deti","rozprávkové pesničky"],
+   artists:["Miro Jaroš","Fíha Tralala","Smejko a Tanculienka","Spievankovo","Paci Pac","Karel Gott","Iveta Bartošová","Dara Rolins","Richard Müller","Peter Nagy","Lojzo","Elán"] },
+ { keys:["vianocne","vianoce","christmas","koledy"],
+   label:"vianočné hity", country:"US",
+   queries:["christmas hits","best christmas songs","vianočné pesničky"],
+   artists:["Mariah Carey","Wham!","Bing Crosby","Frank Sinatra","Michael Bublé","Ariana Grande","Kelly Clarkson","José Feliciano","Brenda Lee","Bobby Helms","Andy Williams","Elvis Presley","John Lennon","Band Aid","Shakin' Stevens","Chris Rea"] },
+ { keys:["tanecne","dance","diskoteka","disco","party","svadobne","plesove"],
+   label:"tanečné hity", country:"US",
+   queries:["dance hits","party hits","disco hits","wedding party songs"],
+   artists:["ABBA","Bee Gees","Donna Summer","Boney M.","Village People","Gloria Gaynor","Earth, Wind & Fire","Kool & The Gang","Chic","Daft Punk","Avicii","Calvin Harris","David Guetta","Pitbull","Flo Rida","LMFAO","PSY","Los del Río","Las Ketchup","O-Zone"] },
+ { keys:["country"],
+   label:"country", country:"US",
+   queries:["greatest country songs","country hits"],
+   artists:["Johnny Cash","Dolly Parton","Kenny Rogers","Shania Twain","Garth Brooks","Alan Jackson","Luke Bryan","Blake Shelton","Carrie Underwood","Taylor Swift","Willie Nelson","John Denver","Randy Travis","George Strait","Faith Hill","Keith Urban"] },
+ { keys:["jazz","blues","swing"],
+   label:"jazz a blues", country:"US",
+   queries:["jazz standards","greatest jazz songs","blues classics"],
+   artists:["Louis Armstrong","Frank Sinatra","Ella Fitzgerald","Miles Davis","John Coltrane","Duke Ellington","Nat King Cole","Billie Holiday","B.B. King","Muddy Waters","Ray Charles","Nina Simone","Dave Brubeck","Herbie Hancock","Norah Jones","Michael Bublé"] },
+ { keys:["pop"],
+   label:"pop", country:"US",
+   queries:["pop hits","best pop songs"],
+   artists:["Michael Jackson","Madonna","Taylor Swift","Ed Sheeran","Ariana Grande","Dua Lipa","Bruno Mars","Adele","Justin Bieber","Katy Perry","Lady Gaga","Rihanna","Beyoncé","Shakira","Coldplay","Maroon 5","Imagine Dragons","The Weeknd","Billie Eilish","Harry Styles"] },
+ { keys:["romanticke","lasky","love songs","zalubene","balady"],
+   label:"romantické pesničky", country:"US",
+   queries:["greatest love songs","romantic hits","best love ballads"],
+   artists:["Whitney Houston","Céline Dion","Mariah Carey","Ed Sheeran","Adele","John Legend","Bruno Mars","Elton John","George Michael","Bryan Adams","Richard Marx","Air Supply","Chicago","Lionel Richie","Barbra Streisand","Andrea Bocelli"] },
+ { keys:["letne","summer","dovolenka","more"],
+   label:"letné hity", country:"US",
+   queries:["summer hits","best summer songs"],
+   artists:["Shakira","Pitbull","Flo Rida","Calvin Harris","Avicii","Daddy Yankee","Luis Fonsi","Enrique Iglesias","Ricky Martin","Jennifer Lopez","will.i.am","Taio Cruz","Katy Perry","Maroon 5","Dua Lipa","Ed Sheeran"] },
+ { keys:["latino","spanielske","salsa","reggaeton"],
+   label:"latino hity", country:"US",
+   queries:["latin hits","reggaeton hits","spanish hits"],
+   artists:["Shakira","Enrique Iglesias","Ricky Martin","Jennifer Lopez","Daddy Yankee","Luis Fonsi","J Balvin","Bad Bunny","Maluma","Marc Anthony","Gloria Estefan","Santana","Manu Chao","Gipsy Kings","Don Omar","Nicky Jam"] },
+ { keys:["reggae","ska"],
+   label:"reggae", country:"US",
+   queries:["reggae hits","best reggae songs"],
+   artists:["Bob Marley","UB40","Shaggy","Sean Paul","Jimmy Cliff","Peter Tosh","Inner Circle","Alpha Blondy","Damian Marley","Ziggy Marley","Steel Pulse","Burning Spear","Toots and the Maytals","Maxi Priest","Snow","Big Mountain"] },
+ { keys:["klasicka","classical","orchestralna","opera"],
+   label:"klasická hudba", country:"US",
+   queries:["classical music greatest hits","best classical music"],
+   artists:["Ludwig van Beethoven","Wolfgang Amadeus Mozart","Johann Sebastian Bach","Frédéric Chopin","Antonio Vivaldi","Pyotr Ilyich Tchaikovsky","Johannes Brahms","Franz Schubert","Claude Debussy","George Frideric Handel","Johann Strauss II","Edvard Grieg"] }
+];
+var PHRASE_TRANSLATE = [
+ ["svetove hity all time","greatest hits of all time"],["svetove hity","greatest hits"],
+ ["najvacsie hity","greatest hits"],["najlepsie pesnicky","best songs"],
+ ["ludovky","folk songs"],["ludove piesne","folk songs"],
+ ["filmove soundtracky","movie soundtracks"],["filmove","movie"],
+ ["tanecne hity","dance hits"],["tanecne","dance"],
+ ["detske pesnicky","kids songs"],["detske","kids"],
+ ["vianocne hity","christmas hits"],["vianocne","christmas"],
+ ["svadobne","wedding"],["romanticke","romantic love"],
+ ["letne hity","summer hits"],["letne","summer"],
+ ["slovenske","slovak"],["ceske","czech"],["polsky","polish"],["polskie","polish"],
+ ["hity","hits"],["pesnicky","songs"],["skladby","songs"],
+ ["roky","s"],["najvacsie","greatest"],["najlepsie","best"],
+ ["svetove","world"],["stare","oldies"],["nove","new"],["party","party"]
+];
+function translatePhrase(norm){
+  var out=" "+norm+" ";
+  PHRASE_TRANSLATE.forEach(function(pair){
+    out=out.split(" "+pair[0]+" ").join(" "+pair[1]+" ");
+  });
+  return out.trim();
+}
+function detectDecade(norm){
+  var words={ "sestdesiate":"60","sedemdesiate":"70","osemdesiate":"80",
+    "devatdesiate":"90","nulte":"2000","desiate":"2010" };
+  for (var w in words) if (norm.indexOf(w)>=0) return words[w];
+  var m=norm.match(/\b(60|70|80|90|2000|2010|2020)\s*(s|roky|rokov)?\b/);
+  return m?m[1]:null;
+}
+function planSearches(phrase){
+  var norm=normalizeText(phrase);
+  var decade=detectDecade(norm);
+  var themes=THEME_ARTISTS.filter(function(t){
+    return t.keys.some(function(k){ return norm.indexOf(k)>=0; });
+  }).sort(function(a,b){
+    function pos(t){
+      var best=1e9;
+      t.keys.forEach(function(k){
+        var i=norm.indexOf(k); if (i>=0 && i<best) best=i;
+      });
+      return best;
+    }
+    return pos(a)-pos(b);
+  });
+  var labels=themes.map(function(t){ return t.label; });
+  if (labels.indexOf("ľudovky")>=0)
+    themes=themes.filter(function(t){ return t.label!=="slovenské hity"; });
+  if (labels.indexOf("slovenský a český rap")>=0)
+    themes=themes.filter(function(t){
+      return t.label!=="rap" && t.label!=="slovenské hity" && t.label!=="české a československé hity";
+    });
+  if (decade){
+    var dkey=decade.length===2?decade+" roky":decade+"s";
+    THEME_ARTISTS.forEach(function(t){
+      if (t.keys.indexOf(dkey)>=0 && themes.indexOf(t)<0) themes.push(t);
+    });
+  }
+  var queries=[], seenQ={};
+  function addQuery(term,country,limit,kind,artist){
+    term=String(term||"").trim(); if(!term) return;
+    var key=normalizeText(term)+"|"+country;
+    if (seenQ[key]) return; seenQ[key]=true;
+    queries.push({ term:term, country:country||"US", limit:limit||50,
+                   kind:kind||"generic", artist:artist||null });
+  }
+  themes.forEach(function(t){
+    t.queries.forEach(function(q){ addQuery(q,t.country,50,"generic"); });
+  });
+  if (decade){
+    var dlabel=decade.length===2?decade+"s":decade+"s";
+    addQuery(dlabel+" hits","US",50,"generic");
+    addQuery("best of "+dlabel,"US",50,"generic");
+  }
+  var translated=translatePhrase(norm);
+  addQuery(translated,"US",50,"generic");
+  addQuery(phrase,"SK",50,"generic");
+  if (translated && !/\b(hits|songs)\b/.test(translated))
+    addQuery(translated+" hits","US",50,"generic");
+  if (translated && translated.indexOf("best of")<0)
+    addQuery(translated+" best of","US",50,"generic");
+  addQuery(norm+" hits","SK",50,"generic");
+  /* generické vyhľadávania obmedz, nech generovanie netrvá večnosť
+     a nenarazí na limit iTunes Search API (~20/min) */
+  var generic=queries.slice(0,6);
+  var perTheme=themes.map(function(t){
+    return shuffle(t.artists).map(function(a){
+      return { artist:a, country:t.country }; });
+  });
+  var artistPool=[], seenArtist={};
+  var weights=[2,1,1,1];
+  var round=0;
+  while (artistPool.length<24 && perTheme.some(function(l){ return l.length; })){
+    perTheme.forEach(function(list,ti){
+      var take=weights[ti]||1;
+      for (var k=0;k<take && list.length;k++){
+        var x=list.shift();
+        if (!seenArtist[x.artist]){ seenArtist[x.artist]=true; artistPool.push(x); }
+      }
+    });
+    if (++round>30) break;
+  }
+  var artistQueries=artistPool.slice(0,8).map(function(x){
+    return { term:x.artist, country:x.country, limit:15, kind:"artist", artist:x.artist };
+  });
+  return { queries:generic.concat(artistQueries), themes:themes.map(function(t){ return t.label; }),
+           decade:decade, translated:translated };
+}
+function cleanTitleKey(title){
+  return normalizeText(String(title||"")
+    .replace(/\([^)]*\)/g," ").replace(/\[[^\]]*\]/g," ")
+    .replace(/\b(feat|ft|featuring)\b.*$/i," ")
+    .replace(/\b(remaster|remastered|version|edit|mix)\b.*$/i," "));
+}
+function generatedExcluded(artist,title,allow){
+  var text=normalizeText(artist+" "+title);
+  var raw=String(title||"").toLowerCase();
+  function has(words){ return words.some(function(w){ return text.indexOf(w)>=0; }); }
+  if (has(["karaoke","backing track","originally performed","made famous by",
+           "in the style of","tribute","parody","ringtone","nightcore",
+           "sped up","slowed","8d audio","cover version","covers"])) return true;
+  if (!allow.cover && /\bcover\b/.test(text)) return true;
+  if (!allow.remix && /\bremix\b/.test(text)) return true;
+  if (!allow.instrumental && /\binstrumental\b/.test(text)) return true;
+  if (!allow.live && (/\(live|\[live|[-–]\s*live\b|live at |live version|live recording/.test(raw))) return true;
+  if (has(["karaoke version","tribute band","sound alike","soundalike"])) return true;
+  var titleNorm=normalizeText(title);
+  if (["greatest hits","best of","top hits","greatest hits of all time",
+       "best songs of all time"].indexOf(titleNorm)>=0) return true;
+  return false;
+}
+function itunesSearch(term,country,limit){
+  return jsonp("https://itunes.apple.com/search?term="+encodeURIComponent(term)
+    +"&media=music&entity=song&limit="+(limit||50)
+    +"&country="+encodeURIComponent(country||"US"), 9000);
+}
+function collectGeneratedTracks(phrase, opts){
+  opts=opts||{};
+  var search=opts.search||itunesSearch;
+  var plan=planSearches(phrase);
+  var norm=normalizeText(phrase);
+  var allow={ cover:/\bcover/.test(norm), remix:/remix/.test(norm),
+    live:/\blive\b|zive|koncert/.test(norm),
+    instrumental:/instrumental/.test(norm) };
+  var byId={}, byTitle={}, candidates=[];
+  var done=0, failures=0, total=plan.queries.length;
+  function ingest(data,q){
+    ((data&&data.results)||[]).forEach(function(r,rank){
+      if (!r || !r.trackId || !r.previewUrl || !r.artistName || !r.trackName) return;
+      if (r.kind && r.kind!=="song") return;
+      if (r.trackTimeMillis && (r.trackTimeMillis<45000 || r.trackTimeMillis>900000)) return;
+      var artist=String(r.artistName), title=String(r.trackName);
+      if (generatedExcluded(artist,title,allow)) return;
+      if (plan.decade && r.releaseDate){
+        var yr=+String(r.releaseDate).slice(0,4)||0;
+        var dstart=plan.decade.length===2?1900+(+plan.decade):+plan.decade;
+        if (yr && (yr<dstart || yr>dstart+9)) return;
+      }
+      if (q.kind==="artist" && q.artist){
+        var na=normalizeText(artist), nq=normalizeText(q.artist);
+        if (na.indexOf(nq)<0 && nq.indexOf(na)<0) return;
+      }
+      var id=String(r.trackId);
+      var titleKey=normalizeText(artist)+"|"+cleanTitleKey(title);
+      var altKeys=[];
+      String(title).replace(/\(([^)]*)\)/g,function(m,inside){
+        var k=cleanTitleKey(inside);
+        if (k.length>=3 && !/^(live|remix|version|edit|feat|ft|acoustic|radio|single|album|original|spanish|english)/.test(k))
+          altKeys.push(normalizeText(artist)+"|"+k);
+        return m;
+      });
+      var c=byId[id]||byTitle[titleKey];
+      if (!c) for (var ak=0;ak<altKeys.length;ak++)
+        if (byTitle[altKeys[ak]]){ c=byTitle[altKeys[ak]]; break; }
+      if (!c){
+        c={ artist:artist, title:title,
+            year:r.releaseDate?+String(r.releaseDate).slice(0,4)||0:0,
+            id:id, country:q.country||"US", genre:r.primaryGenreName||"",
+            hits:0, rankScore:0, artistBonus:0, scoreAcc:0, genericHits:0 };
+        byId[id]=c; byTitle[titleKey]=c;
+        altKeys.forEach(function(k){ if (!byTitle[k]) byTitle[k]=c; });
+        candidates.push(c);
+      }
+      c.hits++;
+      c.rankScore+=Math.max(0,(q.limit-rank))/Math.max(1,q.limit)*10;
+      /* Kurátorský interpret je hlavný zdroj kvality: generické
+         vyhľadávanie frázy vracia aj skladby, ktoré sa len volajú
+         „Greatest Hits“ alebo „Time“, tie nesmú byť navrchu. */
+      if (q.kind==="artist"){
+        c.artistBonus=Math.max(c.artistBonus,8);
+        c.scoreAcc+=25+Math.max(0,15-rank);
+      } else {
+        /* opakovaný výskyt v generických dotazoch len mierne:
+           skladba „Time“ sa objaví v každom dotaze s „all time“ */
+        c.scoreAcc+= c.genericHits===0 ? 4+Math.max(0,(50-rank))/10 : 2;
+        c.genericHits++;
+      }
+    });
+  }
+  var idx=0;
+  function worker(){
+    if (idx>=plan.queries.length) return Promise.resolve();
+    if (opts.isCancelled && opts.isCancelled()) return Promise.resolve();
+    var q=plan.queries[idx++];
+    return Promise.resolve()
+      .then(function(){ return search(q.term,q.country,q.limit); })
+      .then(function(data){ ingest(data,q); })
+      .catch(function(){ failures++; })
+      .then(function(){
+        done++;
+        if (opts.onProgress) opts.onProgress(done,total,candidates.length);
+        return worker();
+      });
+  }
+  return Promise.all([worker(),worker(),worker()]).then(function(){
+    if (opts.isCancelled && opts.isCancelled())
+      return { tracks:[], found:0, failures:failures, queries:total, cancelled:true };
+    if (failures>=total && total>0) throw new Error("search-failed");
+    candidates.forEach(function(c){
+      c.score=c.scoreAcc+Math.min(c.hits,4)*3;
+      if (plan.decade && c.year){
+        var start=plan.decade.length===2?1900+(+plan.decade):+plan.decade;
+        c.score+= (c.year>=start && c.year<start+10) ? 8 : -5;
+      }
+    });
+    candidates.sort(function(a,b){ return b.score-a.score; });
+    var selected=[], perArtist={}, perTitle={};
+    [2,3].forEach(function(cap){
+      candidates.forEach(function(c){
+        if (selected.length>=GEN_TARGET || selected.indexOf(c)>=0) return;
+        var ak=normalizeText(c.artist), tk=cleanTitleKey(c.title);
+        if ((perArtist[ak]||0)>=cap) return;
+        if ((perTitle[tk]||0)>=2) return;
+        selected.push(c);
+        perArtist[ak]=(perArtist[ak]||0)+1;
+        perTitle[tk]=(perTitle[tk]||0)+1;
+      });
+    });
+    return { tracks:selected.map(function(c){
+               return { artist:c.artist, title:c.title, year:c.year,
+                        id:c.id, country:c.country }; }),
+             found:candidates.length, failures:failures, queries:total,
+             themes:plan.themes };
+  });
+}
+
 /* ---------- editor vlastného okruhu pesničiek ----------
-   Vyhľadávanie cez Apple iTunes Search API (JSONP ako ukážky).
-   Pridať sa dá len skladba s overenou 30-sekundovou ukážkou;
-   pri hre sa ukážka načíta čerstvá cez lookup podľa ID. */
+   Hlavná cesta: fráza -> vygenerovaný okruh s desiatkami skladieb.
+   Ručné vyhľadávanie jednej pesničky zostáva len ako doladenie.
+   Skladby majú overenú 30-sekundovú ukážku; pri hre sa ukážka
+   načíta čerstvá cez lookup podľa ID. */
 var customEdit=null;
+var CUSTOM_EXAMPLES=["svetové hity all time","slovenské ľudovky","rock 80. roky",
+  "filmové soundtracky","tanečné hity 2000s","detské pesničky","vianočné hity",
+  "slovenský rap","svadobné hity","romantické balady"];
 function renderCustomEditor(editId){
   var existing=editId?customCategoryById(editId):null;
   customEdit={ id:existing?existing.id:null,
     name:existing?existing.name:"",
     tracks:existing?existing.tracks.slice():[],
-    results:[], query:"", error:"", searching:false };
+    results:[], query:"", error:"", searching:false,
+    phrase:existing?existing.name:"", generating:false,
+    genProgress:null, genError:"", genFound:0, genToken:0,
+    minTracks:existing?MIN_CUSTOM_TRACKS:GEN_MIN };
   S.view="custom"; S.renderSig=null; hideBanner();
   drawCustomEditor();
 }
 function drawCustomEditor(){
   var ed=customEdit; if(!ed) return;
-  var nameEl=$("#custom-name"), queryEl=$("#custom-query");
+  var nameEl=$("#custom-name"), queryEl=$("#custom-query"), phraseEl=$("#custom-phrase");
   if (nameEl) ed.name=nameEl.value;
   if (queryEl) ed.query=queryEl.value;
-  var missing=Math.max(0, MIN_CUSTOM_TRACKS-ed.tracks.length);
+  if (phraseEl) ed.phrase=phraseEl.value;
+  var missing=Math.max(0, ed.minTracks-ed.tracks.length);
   var resultsHtml=ed.results.map(function(t,i){
     var added=ed.tracks.some(function(x){ return x.id===t.id; });
     return '<div class="custom-row"><span class="nm">'+esc(t.artist)+' – '+esc(t.title)
@@ -1801,12 +2278,57 @@ function drawCustomEditor(){
   var tracksHtml=ed.tracks.map(function(t,i){
     return '<div class="custom-row"><span class="nm">'+(i+1)+'. '+esc(t.artist)+' – '+esc(t.title)
       +(t.year?'<div class="sub">'+t.year+'</div>':'')+'</span>'
-      +'<button type="button" class="mini-btn danger" data-remove-track="'+i+'">Odstrániť</button></div>';
+      +'<button type="button" class="mini-btn danger" data-remove-track="'+i+'" '
+      +(ed.generating?"disabled":"")+'>Odstrániť</button></div>';
   }).join("");
+  var examplesHtml=CUSTOM_EXAMPLES.map(function(x){
+    return '<button type="button" class="chip" data-example="'+esc(x)+'">'+esc(x)+'</button>';
+  }).join("");
+  var progressHtml="";
+  if (ed.generating){
+    var gp=ed.genProgress||{ done:0, total:1, found:0 };
+    progressHtml='<div class="gen-progress"><div class="gen-bar"><div id="gen-bar-fill" style="width:'
+      +Math.round(gp.done/Math.max(1,gp.total)*100)+'%"></div></div>'
+      +'<p class="muted" id="gen-progress-text" style="margin:8px 0 0">Hľadám pesničky… '
+      +'krok '+gp.done+' z '+gp.total+' · nájdených '+gp.found+'</p></div>'
+      +'<button class="btn btn-ghost" id="custom-gen-cancel">Zrušiť generovanie</button>';
+  }
   app.innerHTML='<h1>Vlastný <span class="accent">okruh</span></h1>'
+    +'<div class="card"><h2>Vytvoriť okruh z frázy</h2>'
+    +'<p class="muted" style="margin-top:0">Napíš, aké pesničky chceš – napríklad '
+    +'„svetové hity all time“ – a hra sama nájde a pridá veľa pesničiek '
+    +'(cieľ 60–100 s overenou ukážkou). Nemusíš nič pridávať po jednej; '
+    +'zoznam potom môžeš doladiť odobratím jednotlivých skladieb.</p>'
+    +'<label class="fld" for="custom-phrase">Fráza</label>'
+    +'<input type="text" id="custom-phrase" maxlength="60" '
+    +'placeholder="napr. svetové hity all time" value="'+esc(ed.phrase)+'">'
+    +'<div class="chips" style="margin:10px 0">'+examplesHtml+'</div>'
+    +'<button class="btn btn-green" id="custom-generate-btn" '+(ed.generating?"disabled":"")+'>'
+    +(ed.generating?"Generujem okruh…"
+      :(ed.tracks.length?"Vygenerovať znova z frázy":"Vytvoriť okruh z frázy"))+'</button>'
+    +progressHtml
+    +(ed.genError?'<div class="err">'+esc(ed.genError)+'</div>':'')
+    +(ed.genFound && !ed.generating && ed.tracks.length
+      ? '<p class="ok">Okruh je hotový: '+ed.tracks.length+' pesničiek '
+        +'(z '+ed.genFound+' nájdených kandidátov). Skontroluj zoznam nižšie, '
+        +'nechcené skladby odstráň a okruh ulož.</p>' : '')
+    +'</div>'
     +'<div class="card">'
     +'<label class="fld" for="custom-name">Názov okruhu</label>'
-    +'<input type="text" id="custom-name" maxlength="40" placeholder="napr. Naše svadobné hity" value="'+esc(ed.name)+'">'
+    +'<input type="text" id="custom-name" maxlength="40" placeholder="napr. Svetové hity all time" value="'+esc(ed.name)+'">'
+    +'<label class="fld">Pesničky v okruhu ('+ed.tracks.length+')</label>'
+    +(tracksHtml||'<p class="muted">Zatiaľ žiadne. Napíš frázu vyššie a ťukni Vytvoriť okruh z frázy.</p>')
+    +'<p class="'+(missing?"warn":"ok")+'" style="margin:14px 0">'
+    +(missing
+      ? 'Okruh potrebuje aspoň '+ed.minTracks+' pesničiek – chýba ešte '+missing
+        +'. Vygeneruj ho z frázy vyššie (prinesie ich naraz desiatky).'
+      : 'Hotovo: okruh má '+ed.tracks.length+' pesničiek a dá sa uložiť.')
+    +'</p>'
+    +'<button class="btn btn-green" id="custom-save-btn" '
+    +((missing||!ed.name.trim()||ed.generating)?"disabled":"")+'>Uložiť okruh</button>'
+    +'<div style="height:10px"></div>'
+    +'<button class="btn btn-ghost" id="custom-cancel-btn">Späť bez uloženia</button>'
+    +'<details class="manual"'+((ed.results.length||ed.error)?" open":"")+'><summary>Doladiť ručne: pridať jednu pesničku</summary>'
     +'<label class="fld" for="custom-query">Vyhľadať pesničku</label>'
     +'<div class="search-row"><input type="text" id="custom-query" maxlength="80" '
     +'placeholder="interpret alebo názov pesničky" value="'+esc(ed.query)+'">'
@@ -1814,22 +2336,30 @@ function drawCustomEditor(){
     +(ed.searching?"Hľadám…":"Hľadať")+'</button></div>'
     +(ed.error?'<div class="err">'+esc(ed.error)+'</div>':'')
     +(resultsHtml?'<label class="fld">Nájdené pesničky</label>'+resultsHtml:'')
-    +'<label class="fld">Pesničky v okruhu ('+ed.tracks.length+')</label>'
-    +(tracksHtml||'<p class="muted">Zatiaľ žiadne. Vyhľadaj pesničku vyššie a pridaj ju.</p>')
-    +'<p class="'+(missing?"warn":"ok")+'" style="margin:14px 0">'
-    +(missing
-      ? 'Okruh potrebuje aspoň '+MIN_CUSTOM_TRACKS+' pesničiek – pridaj ešte '+missing+'.'
-      : 'Hotovo: okruh má '+ed.tracks.length+' pesničiek a dá sa uložiť.')
-    +'</p>'
-    +'<button class="btn btn-green" id="custom-save-btn" '
-    +((missing||!ed.name.trim())?"disabled":"")+'>Uložiť okruh</button>'
-    +'<div style="height:10px"></div>'
-    +'<button class="btn btn-ghost" id="custom-cancel-btn">Späť bez uloženia</button>'
+    +'</details>'
     +'</div>';
   $("#custom-name").addEventListener("input", function(){
     ed.name=this.value;
     var save=$("#custom-save-btn");
-    if (save) save.disabled = ed.tracks.length<MIN_CUSTOM_TRACKS || !ed.name.trim();
+    if (save) save.disabled = ed.tracks.length<ed.minTracks || !ed.name.trim() || ed.generating;
+  });
+  $("#custom-phrase").addEventListener("keydown", function(e){
+    if (e.key==="Enter"){ e.preventDefault(); generateCustomFromPhrase(); }
+  });
+  $("#custom-generate-btn").addEventListener("click", generateCustomFromPhrase);
+  var genCancel=$("#custom-gen-cancel");
+  if (genCancel) genCancel.addEventListener("click", function(){
+    ed.genToken++; ed.generating=false; ed.genProgress=null;
+    drawCustomEditor();
+    toast("Generovanie zrušené.");
+  });
+  Array.prototype.forEach.call(app.querySelectorAll("[data-example]"), function(b){
+    b.addEventListener("click", function(){
+      if (ed.generating) return;
+      ed.phrase=b.getAttribute("data-example");
+      var el=$("#custom-phrase"); if (el) el.value=ed.phrase;
+      generateCustomFromPhrase();
+    });
   });
   $("#custom-search-btn").addEventListener("click", searchCustomTracks);
   $("#custom-query").addEventListener("keydown", function(e){
@@ -1849,13 +2379,13 @@ function drawCustomEditor(){
     });
   });
   $("#custom-cancel-btn").addEventListener("click", function(){
-    customEdit=null; renderHome();
+    ed.genToken++; customEdit=null; renderHome();
   });
   $("#custom-save-btn").addEventListener("click", function(){
     ed.name=$("#custom-name").value.trim();
     if (!ed.name){ toast("Zadaj názov okruhu."); return; }
-    if (ed.tracks.length<MIN_CUSTOM_TRACKS){
-      toast("Okruh potrebuje aspoň "+MIN_CUSTOM_TRACKS+" pesničiek, máš "+ed.tracks.length+".");
+    if (ed.tracks.length<ed.minTracks){
+      toast("Okruh potrebuje aspoň "+ed.minTracks+" pesničiek, máš "+ed.tracks.length+".");
       return;
     }
     var list=loadCustomCategories().slice();
@@ -1867,7 +2397,50 @@ function drawCustomEditor(){
     if (homeSel.categories.indexOf(id)<0) homeSel.categories.push(id);
     customEdit=null;
     renderHome();
-    toast("Okruh „"+saved.name+"“ je uložený a vybraný medzi kategóriami.");
+    toast("Okruh „"+saved.name+"“ ("+saved.tracks.length+" pesničiek) je uložený a vybraný medzi kategóriami.");
+  });
+}
+function generateCustomFromPhrase(){
+  var ed=customEdit; if(!ed || ed.generating) return;
+  var phrase=($("#custom-phrase")?$("#custom-phrase").value:ed.phrase).trim();
+  ed.phrase=phrase;
+  if (!phrase){ toast("Napíš frázu, napríklad „svetové hity all time“."); return; }
+  if (!ed.name.trim() || normalizeText(ed.name)===normalizeText(phrase))
+    ed.name=phrase.charAt(0).toUpperCase()+phrase.slice(1);
+  ed.generating=true; ed.genError=""; ed.error=""; ed.genFound=0;
+  ed.genProgress={ done:0, total:planSearches(phrase).queries.length, found:0 };
+  var token=++ed.genToken;
+  drawCustomEditor();
+  collectGeneratedTracks(phrase, {
+    isCancelled:function(){ return customEdit!==ed || ed.genToken!==token; },
+    onProgress:function(done,total,found){
+      if (customEdit!==ed || ed.genToken!==token) return;
+      ed.genProgress={ done:done, total:total, found:found };
+      var el=$("#gen-progress-text"), bar=$("#gen-bar-fill");
+      if (el) el.textContent="Hľadám pesničky… krok "+done+" z "+total
+        +" · nájdených "+found;
+      if (bar) bar.style.width=Math.round(done/Math.max(1,total)*100)+"%";
+    }
+  }).then(function(res){
+    if (customEdit!==ed || ed.genToken!==token || res.cancelled) return;
+    ed.generating=false; ed.genProgress=null; ed.genFound=res.found;
+    if (res.tracks.length<GEN_MIN){
+      ed.genError="Pre frázu „"+phrase+"“ sa našlo len "+res.tracks.length
+        +" pesničiek s ukážkou (treba aspoň "+GEN_MIN+"). "
+        +"Skús frázu upraviť – napríklad pridať žáner alebo desaťročie "
+        +"(„rock 80. roky“, „tanečné hity 2000s“), alebo použi príklad vyššie.";
+      if (res.tracks.length>=MIN_CUSTOM_TRACKS) ed.tracks=res.tracks;
+    } else {
+      ed.tracks=res.tracks;
+      toast("Okruh vygenerovaný: "+res.tracks.length+" pesničiek. Ulož ho nižšie.");
+    }
+    drawCustomEditor();
+  }).catch(function(){
+    if (customEdit!==ed || ed.genToken!==token) return;
+    ed.generating=false; ed.genProgress=null;
+    ed.genError="Generovanie okruhu zlyhalo – vyhľadávanie pesničiek neodpovedalo. "
+      +"Skontroluj internetové pripojenie a skús Vytvoriť okruh z frázy znova.";
+    drawCustomEditor();
   });
 }
 function searchCustomTracks(){
@@ -2286,6 +2859,7 @@ function onGuestMessage(msg){
     clearTimeout(S.joinAckTimer);
     S.reconnecting=false; S.reconnectAttempt=0; hideBanner();
     clearTimeout(S.reconnectTimer); S.reconnectTimer=null;
+    requestWakeLock();
     /* Stav mohol prísť skôr než joined (iná téma) – prekresli,
        aby obrazovka vedela, ktorý hráč som. */
     if (S.state) renderRoom(true);
@@ -2309,6 +2883,13 @@ function onGuestMessage(msg){
     S.reconnecting=false; S.reconnectAttempt=0; hideBanner();
     clearTimeout(S.reconnectTimer); S.reconnectTimer=null;
     onState(msg);
+  }
+  else if (msg.type==="kicked"){
+    S.joined=false; S.reconnecting=false; hideBanner();
+    clearInterval(S.pingTimer); clearTimeout(S.reconnectTimer);
+    if (S.mqtt){ try{ S.mqtt.close(); }catch(e){} S.mqtt=null; }
+    audio.stop();
+    renderRoomClosed(msg.text||"Hostiteľ ťa vyhodil z miestnosti.");
   }
   else if (msg.type==="notice"){ toast(msg.text); }
   else if (msg.type==="answerWrong"){ handleGameEvent(msg); }
@@ -2335,7 +2916,9 @@ function onState(st){
     audio.preload(st.songKey, st.songUrl);
   if (st.phase!=="buzzed"){ S.options=null; S.optionsKey=null; }
   /* audio podľa fázy */
-  if (st.phase==="countdown" && st.startAtMs){
+  if (st.paused){
+    audio.pauseAt(st.elapsedBaseMs||0);
+  } else if (st.phase==="countdown" && st.startAtMs){
     audio.playAt(st.startAtMs, st.elapsedBaseMs, S.role==="host"?0:S.offsetMs);
   } else if (st.phase==="buzzed" || st.phase==="reveal" || st.phase==="finished" || st.phase==="lobby"){
     audio.pauseAt(st.elapsedBaseMs||0);
@@ -2503,6 +3086,8 @@ function playersHtml(st, showScore){
       +'<span class="nm">'+esc(p.name)+'<div class="sub">'+esc(sub.join(" · "))+'</div></span>'
       +(p.team!=null?'<span class="team-tag team-'+p.team+'">'+(st.mode==="duel"?(p.team===0?"Strana A":"Strana B"):(p.team===0?"Tím A":"Tím B"))+'</span>':'')
       +(p.buzzed && st.phase!=="lobby" ? '<span class="buzzed-tag">bzučal</span>' : '')
+      +(S.role==="host" && st.phase==="lobby" && !p.isHost
+        ? '<button type="button" class="mini-btn danger" data-kick="'+p.id+'">Vyhodiť</button>' : '')
       +(showScore?'<span class="score">'+p.score+'</span>':'')
       +'</div>';
   }).join("");
@@ -2566,7 +3151,8 @@ function renderRoom(force){
     +'<div style="font-weight:900;font-size:1.05rem">'+esc(MODES[st.mode].name)
     +(st.phase!=="lobby" && st.phase!=="finished" ? ' · pesnička '+(st.roundIndex+1)+'/'+st.totalSongs : '')
     +'</div><div class="muted small">'+esc(st.categories.map(function(id){
-        return categoryNameFor(st.categoryNames,id); }).join(", "))+'</div></div>'
+        return categoryNameFor(st.categoryNames,id); }).join(", "))
+    +' · '+GAME_VERSION+'</div></div>'
     +(isHost?'<button class="icon-btn" id="invite-toggle">Pozvať</button>':'')
     +'<button class="icon-btn" id="vibrate-btn" aria-label="Vibrácie pri odpovediach" '
     +'style="opacity:'+(S.vibrateOn?"1":".35")+'">📳</button>'
@@ -2625,6 +3211,9 @@ function renderRoom(force){
   else {
     /* hra */
     html+='<p class="round-line">Kategória: '+esc(st.categoryName||"")+'</p>';
+    if (st.paused)
+      html+='<div class="paused-banner">⏸ Pauza – hostiteľ pozastavil hru.'
+        +'<div class="small" style="font-weight:700">Pesnička aj čas stoja, pokračuje sa odpočtom.</div></div>';
     if (st.phase==="loading"){
       html+='<div class="spinner"></div><p class="status-line">Načítava sa pesnička do všetkých telefónov…</p>'
         +playersHtml(st,true);
@@ -2635,8 +3224,8 @@ function renderRoom(force){
         +scoreboardHtml(st);
     }
     else if (st.phase==="playing"){
-      var canBuzz = my && my.audioReady && !my.buzzed;
-      var buzzLabel = !my ? "BZUČ" : my.buzzed ? "Už si bzučal" : (!my.audioReady ? "Načítava sa zvuk…" : "BZUČ");
+      var canBuzz = my && my.audioReady && !my.buzzed && !st.paused;
+      var buzzLabel = st.paused ? "Pauza" : !my ? "BZUČ" : my.buzzed ? "Už si bzučal" : (!my.audioReady ? "Načítava sa zvuk…" : "BZUČ");
       html+='<p class="status-line">Kto prvý zabzučí, odpovedá. Správna odpoveď do 3 s = 1000 bodov, zlá = −150.</p>'
         +'<div class="progress"><div id="prog-fill"></div></div>'
         +'<div class="elapsed" id="elapsed-line">0,0 s / 30 s</div>'
@@ -2700,6 +3289,13 @@ function renderRoom(force){
         html+='<p class="muted" style="text-align:center">Čaká sa na hostiteľa…</p>';
       }
     }
+    if (isHost && ["loading","countdown","playing","buzzed"].indexOf(st.phase)>=0)
+      html+='<div class="host-controls">'
+        +'<button type="button" id="host-pause-btn">'+(st.paused?"▶ Pokračovať":"⏸ Pauza")+'</button>'
+        +'<button type="button" id="host-skip-btn">Preskočiť pesničku</button>'
+        +'<button type="button" id="host-replace-btn">Vymeniť ukážku</button></div>'
+        +'<p class="muted small" style="text-align:center">Ovládanie hostiteľa: pauza zastaví pesničku aj čas všetkým, '
+        +'preskočenie odhalí pesničku bez bodov, výmena nahradí nefunkčnú ukážku inou pesničkou.</p>';
     if (isHost)
       html+='<div class="leave-wrap"><button class="leave-link" id="close-btn">Zavrieť miestnosť</button></div>';
     else
@@ -2778,6 +3374,28 @@ function bindRoomButtons(){
     sendGuest({ type:"lobbyReady", ready: !(my&&my.lobbyReady) });
   });
   on("#next-btn", function(){ S.engine.nextSong(); });
+  on("#host-pause-btn", function(){
+    if (!S.engine) return;
+    if (S.state && S.state.paused) S.engine.resumeGame();
+    else S.engine.pauseGame();
+  });
+  on("#host-skip-btn", function(){ if (S.engine) S.engine.skipSong(); });
+  on("#host-replace-btn", function(){
+    if (S.engine && !S.engine.replaceCurrentSong())
+      toast("Ukážku sa teraz nedá vymeniť.");
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-kick]"), function(b){
+    b.addEventListener("pointerdown", function(){ b._pdAt=Date.now(); });
+    b.addEventListener("click", function(e){
+      if (e.detail>0 && !(b._pdAt && b._pdAt>=boundAt)) return;
+      var id=b.getAttribute("data-kick");
+      var pl=S.state && S.state.players.find(function(x){ return x.id===id; });
+      askConfirm("Vyhodiť hráča "+(pl?pl.name:"")+"?",
+        "Hráč sa z tejto miestnosti odpojí a tým istým odkazom sa už nevráti.",
+        "Áno, vyhodiť",
+        function(){ if (S.engine) S.engine.kickPlayer(id); }, "Zrušiť");
+    });
+  });
   on("#rematch-btn", function(){
     var err=S.engine.startGame(); if (err) toast(err);
   });
@@ -2836,13 +3454,13 @@ function startTick(){
     var fill=$("#prog-fill"), line=$("#elapsed-line");
     if (fill){
       var elapsed=st.elapsedBaseMs;
-      if (st.phase==="playing" && st.playingSinceMs)
+      if (st.phase==="playing" && st.playingSinceMs && !st.paused)
         elapsed=Math.min(TIMING.previewMs, st.elapsedBaseMs+Math.max(0,hostNow-st.playingSinceMs));
       fill.style.width=(elapsed/TIMING.previewMs*100)+"%";
       if (line) line.textContent=(elapsed/1000).toFixed(1).replace(".",",")+" s / 30 s";
     }
     var af=$("#answer-fill");
-    if (af && st.phase==="buzzed" && st.answerMsLeft!=null && S.stateAt){
+    if (af && st.phase==="buzzed" && !st.paused && st.answerMsLeft!=null && S.stateAt){
       var left=Math.max(0, st.answerMsLeft-(Date.now()-S.stateAt));
       af.style.width=(left/TIMING.answerMs*100)+"%";
     }
@@ -2892,7 +3510,8 @@ document.addEventListener("visibilitychange", function(){
   if (S.role==="guest" && S.joined && !S.reconnecting &&
       Date.now()-S.lastPongAt>12000 && S.guestReconnect)
     S.guestReconnect();
-  if (S.role==="host" && S.engine) requestWakeLock();
+  if ((S.role==="host" && S.engine) || (S.role==="guest" && S.joined))
+    requestWakeLock();
 });
 </script>
 <script>
@@ -3676,9 +4295,9 @@ function runSelftest(){
     customEdit.name="Málo pesničiek";
     customEdit.tracks=tracks.slice(0,3);
     drawCustomEditor();
-    check("okruh s menej než 10 pesničkami sa nedá uložiť",
+    check("nový okruh s menej než 30 pesničkami sa nedá uložiť",
       $("#custom-save-btn").disabled &&
-      app.innerHTML.indexOf("pridaj ešte 7")>=0);
+      app.innerHTML.indexOf("chýba ešte 27")>=0);
     var origJsonp=jsonp;
     jsonp=function(){ return Promise.reject(new Error("offline")); };
     $("#custom-query").value="čokoľvek";
@@ -3735,6 +4354,149 @@ function runSelftest(){
       jsonp=origJsonp;
       saveCustomCategories(origCustom);
       throw err;
+    });
+  });
+
+
+  step(function(){
+    /* Generovanie okruhu z frázy: plán vyhľadávaní, veľa skladieb,
+       dedupe, vylúčenie karaoke/remixov, limit interpreta, uloženie. */
+    var plan=planSearches("svetové hity all time");
+    check("plán generovania: fráza -> greatest hits + kurátorskí interpreti",
+      plan.queries.some(function(q){ return q.term.indexOf("greatest hits")>=0; }) &&
+      plan.queries.some(function(q){ return q.kind==="artist"; }) &&
+      plan.queries.length<=14);
+    var seq=0;
+    function mockSearch(term,country,limit){
+      var results=[];
+      for (var i=0;i<25;i++){
+        seq++;
+        results.push({ trackId:700000+seq, previewUrl:"https://x/"+seq,
+          artistName:"Interpret "+(seq%40), trackName:"Pesnička "+seq,
+          releaseDate:"1995-01-01", trackTimeMillis:200000, kind:"song",
+          primaryGenreName:"Pop" });
+      }
+      results.push({ trackId:700001, previewUrl:"https://x/dup",
+        artistName:"Interpret 1", trackName:"Pesnička 1", kind:"song",
+        trackTimeMillis:200000 });
+      results.push({ trackId:799001, previewUrl:"https://x/k",
+        artistName:"Karaoke Band", trackName:"Pesnička 1 (Karaoke Version)",
+        kind:"song", trackTimeMillis:200000 });
+      results.push({ trackId:799002, previewUrl:"https://x/r",
+        artistName:"Interpret 2", trackName:"Pesnička 2 (Remix)",
+        kind:"song", trackTimeMillis:200000 });
+      results.push({ trackId:799003, artistName:"Bez ukážky",
+        trackName:"Ticho", kind:"song" });
+      return Promise.resolve({ results:results });
+    }
+    var progress=[];
+    return collectGeneratedTracks("svetové hity all time", {
+      search:mockSearch,
+      onProgress:function(d,t,f){ progress.push(d); }
+    }).then(function(res){
+      var perArtist={}, ids={}, dup=false;
+      res.tracks.forEach(function(t){
+        perArtist[t.artist]=(perArtist[t.artist]||0)+1;
+        if (ids[t.id]) dup=true; ids[t.id]=true;
+      });
+      check("generovanie z frázy: veľa pesničiek (60–100)",
+        res.tracks.length>=60 && res.tracks.length<=100);
+      check("generovanie: žiadne karaoke/remix/bez ukážky",
+        res.tracks.every(function(t){
+          return !/karaoke|remix/i.test(t.title) && t.artist!=="Bez ukážky";
+        }));
+      check("generovanie: dedupe + max 3 od jedného interpreta",
+        !dup && Object.keys(perArtist).every(function(k){ return perArtist[k]<=3; }));
+      check("generovanie: priebeh krokmi", progress.length===plan.queries.length);
+      var orig=loadCustomCategories();
+      renderCustomEditor(null);
+      $("#custom-phrase").value="svetové hity all time";
+      $("#custom-name").value="Svetové hity all time";
+      customEdit.tracks=res.tracks;
+      drawCustomEditor();
+      check("vygenerovaný okruh sa dá uložiť", !$("#custom-save-btn").disabled);
+      $("#custom-save-btn").click();
+      var saved=loadCustomCategories().find(function(c){
+        return c.name==="Svetové hity all time"; });
+      check("vygenerovaný okruh uložený a vybraný medzi kategóriami",
+        !!saved && saved.tracks.length===res.tracks.length &&
+        homeSel.categories.indexOf(saved.id)>=0);
+      saveCustomCategories(orig);
+      homeSel.categories=homeSel.categories.filter(function(id){ return id!==saved.id; });
+      renderHome();
+      check("verzia hry je viditeľná na úvodnej obrazovke",
+        app.innerHTML.indexOf(GAME_VERSION)>=0);
+    });
+  });
+
+  step(function(){
+    /* Ovládanie hostiteľa + unikátne mená + neopakovanie pesničiek. */
+    var gs=[];
+    var e=makeRoom({ hostName:"HostP", categories:["sk-klasiky"],
+      mode:"free", songCount:2 }, gs);
+    var a1=makeGuest(e,"tok-anna-0000000000000001","Anna");
+    var a2=makeGuest(e,"tok-anna-0000000000000002","Anna");
+    var a3=makeGuest(e,"tok-anna-0000000000000003","Anna");
+    gs.push(a1,a2,a3);
+    a1.send({ type:"join", name:"Anna", team:null });
+    a2.send({ type:"join", name:"Anna", team:null });
+    a3.send({ type:"join", name:"Anna", team:null });
+    return waitFor(function(){ return e.state().players.length===4; })
+    .then(function(){
+      var names=e.state().players.map(function(p){ return p.name; });
+      check("rovnaké mená hráčov sa rozlíšia automaticky",
+        names.indexOf("Anna")>=0 && names.indexOf("Anna (2)")>=0 &&
+        names.indexOf("Anna (3)")>=0);
+      var p3=e.state().players.find(function(p){ return p.name==="Anna (3)"; });
+      check("hostiteľ vyhodí hráča z lobby",
+        e.kickPlayer(p3.id)===true && e.state().players.length===3);
+      return waitFor(function(){
+        return a3.msgs.some(function(m){ return m.type==="kicked"; }); });
+    }).then(function(){
+      a3.joinError=null;
+      a3.send({ type:"join", name:"Anna", team:null });
+      return waitFor(function(){ return a3.joinError; });
+    }).then(function(){
+      check("vyhodený hráč sa tým istým tokenom nevráti",
+        /vyhodil/.test(a3.joinError));
+      check("hra odštartuje po vyhodení", e.startGame()===null);
+      return waitFor(function(){ return e.state().phase==="playing"; }, 8000);
+    }).then(function(){
+      check("pauza hostiteľa zastaví hru",
+        e.pauseGame()===true && e.state().paused===true);
+      a1.send({ type:"buzz", key:e.state().songKey });
+      return new Promise(function(r){ setTimeout(r,250); });
+    }).then(function(){
+      check("počas pauzy sa nedá bzučať",
+        e.state().phase==="playing" && e.state().paused===true);
+      check("pokračovanie po pauze", e.resumeGame()===true);
+      return waitFor(function(){
+        return e.state().phase==="playing" && !e.state().paused; }, 8000);
+    }).then(function(){
+      var keyBefore=e.state().songKey;
+      var trackBefore=e._debug().round.trackIdx;
+      check("výmena ukážky hostiteľom", e.replaceCurrentSong()===true);
+      return waitFor(function(){
+        return e.state().phase==="playing" && e.state().songKey!==keyBefore;
+      }, 8000).then(function(){
+        check("výmena dala inú pesničku",
+          e._debug().round.trackIdx!==trackBefore);
+        check("preskočenie pesničky hostiteľom",
+          e.skipSong()===true && e.state().phase==="reveal" &&
+          /preskočil/.test(e.state().reveal.note));
+        e.nextSong();
+        return waitFor(function(){ return e.state().phase==="playing"; }, 8000);
+      });
+    }).then(function(){
+      e.skipSong(); e.nextSong();
+      return waitFor(function(){ return e.state().phase==="finished"; });
+    }).then(function(){
+      var playedBefore=e._debug().playlist.slice();
+      check("odveta odštartuje", e.startGame()===null);
+      var second=e._debug().playlist.slice();
+      check("odveta neopakuje hrané pesničky",
+        second.every(function(i){ return playedBefore.indexOf(i)<0; }));
+      e.close();
     });
   });
 

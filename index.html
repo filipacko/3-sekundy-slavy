@@ -293,7 +293,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
    začiatku pesničky.
    ============================================================ */
 
-var GAME_VERSION = "v9 · 26. 12. 2026";
+var GAME_VERSION = "v10 · 26. 12. 2026";
 /* Verzia protokolu miestnosti. Nesie ju pozvánka (&p=), hello/join
    aj odpovede hostiteľa. Hosť so staršou stránkou z cache dostane
    jasnú hlášku a obnovenie stránky, nie tiché zlyhanie. Protokol 2
@@ -1414,7 +1414,7 @@ function inRoom(){
 function armHistoryGuard(){
   if (S.historyGuard) return;
   S.historyGuard=true;
-  try{ history.pushState({ psRoomGuard:true }, "", location.href); }catch(e){}
+  try{ history.pushState({ psRoomGuard:true }, ""); }catch(e){}
 }
 function askConfirm(title, body, confirmLabel, action, stayLabel){
   S.confirmAction=action;
@@ -1495,19 +1495,49 @@ function requestCloseRoom(){
 window.addEventListener("popstate", function(){
   if (S.allowLeave || !inRoom()) return;
   /* Späť počas miestnosti/hry: zadrž hráča a opýtaj sa */
-  try{ history.pushState({ psRoomGuard:true }, "", location.href); }catch(e){}
+  try{ history.pushState({ psRoomGuard:true }, ""); }catch(e){}
   if (S.role==="host") requestCloseRoom(); else requestLeaveRoom();
 });
 
-/* Pozvánka pre hostí: ?v=9 je cache-bust (hosť so starou stránkou
+/* Kanonická verejná adresa hry. Pozvánka, QR kód, kopírovanie aj
+   zdieľanie ju používajú VŽDY – nikdy sa neodvodzujú z aktuálnej
+   URL stránky. Kópia hry vnútri Muse (Space) beží na internej
+   doméne *.metaaiivm.com, ktorá na telefóne hosťa neexistuje
+   (DNS_PROBE_FINISHED_NXDOMAIN), a rovnako by zlyhal lokálny
+   súbor či iná kópia. Jediný základ pozvánky je preto táto
+   pevná verejná adresa, bez ohľadu na to, kde je hra otvorená. */
+var PUBLIC_ORIGIN = "https://filipacko.github.io";
+var PUBLIC_BASE = PUBLIC_ORIGIN+"/3-sekundy-slavy/";
+var PUBLIC_GAME_URL = PUBLIC_BASE+"?v=10";
+function isPublicOrigin(origin){
+  var o = (origin===undefined)
+    ? (function(){ try{ return location.origin||""; }catch(e){ return ""; } })()
+    : origin;
+  return o===PUBLIC_ORIGIN;
+}
+/* Miestnosť smie vzniknúť len na verejnej adrese. Inde (Muse
+   Space, lokálny súbor, cudzia kópia) by hostiteľ zostal v inej
+   kópii stránky než hostia, preto je vytvorenie zablokované
+   a hra hostiteľa pošle na verejný odkaz. */
+function canCreateRoomHere(origin){ return isPublicOrigin(origin); }
+function publicGameWarningHtml(id){
+  return '<div class="warn" id="'+id+'"><strong>Miestnosť vytvor na verejnom odkaze.</strong><br>'
+    +'Táto kópia hry nie je na verejnej adrese. Pozvánka síce vždy vedie na verejnú adresu, ale ty ako hostiteľ by si zostal v inej kópii stránky než hostia, preto tu miestnosť nevytvoríš. '
+    +'Otvor verejnú hru a miestnosť vytvor tam – hostia sa potom pripoja cez QR kód alebo odkaz. '
+    +'Vlastné okruhy uložené v tejto kópii sa na verejnej adrese nemusia ukázať.'
+    +'<div style="height:12px"></div>'
+    +'<a class="btn btn-green" id="'+id+'-btn" href="'+PUBLIC_GAME_URL+'" target="_blank" rel="noopener">Otvoriť verejnú hru (v10)</a>'
+    +'<p class="small" style="margin:10px 0 0;word-break:break-all;color:inherit;opacity:.85">'+PUBLIC_GAME_URL+'</p></div>';
+}
+/* Pozvánka pre hostí: ?v=10 je cache-bust (hosť so starou stránkou
    v cache si vynúti načítanie aktuálnej), &p= je verzia protokolu,
    &t=s vlastný server / &t=m&b=N záložný MQTT broker, na ktorom
-   hostiteľ práve je. Staré odkazy (#room=…&b=N) fungujú ďalej. */
+   hostiteľ práve je. Staré odkazy (#room=…&b=N) fungujú ďalej.
+   Základ je vždy PUBLIC_BASE, nikdy aktuálna URL stránky. */
 function inviteUrlFor(roomId, brokerIdx, transport){
-  var base=location.href.split("#")[0].split("?")[0];
   var hash="#room="+roomId+"&p="+PROTOCOL
     +(transport==="server" ? "&t=s" : "&t=m&b="+(brokerIdx||0));
-  return base+"?v=9"+hash;
+  return PUBLIC_BASE+"?v=10"+hash;
 }
 function endpointKey(ep){
   if (!ep) return "-";
@@ -2039,6 +2069,7 @@ function categoryCount(id){
 }
 function renderHome(errorText){
   stopSession();
+  var createBlocked=!canCreateRoomHere();
   if (errorText) window.scrollTo(0,0);
   var savedName=S.lastHostName||"";
   if (!savedName){ try{ savedName = localStorage.getItem("ps-name")||""; }catch(e){} }
@@ -2068,8 +2099,9 @@ function renderHome(errorText){
     '<h1>3 sekundy <span class="accent">slávy</span></h1>'
     + '<p class="muted">Párty hra s bzučiakmi na telefónoch. Vytvor miestnosť, pošli hosťom odkaz alebo ukáž QR kód – otvoria ho v prehliadači, zadajú meno a hrajú. Bez účtu, bez kódu miestnosti.</p>'
     + '<p class="version-line">Verzia hry: '+GAME_VERSION+' · ak tu vidíš staršiu verziu, zatvor tab a otvor odkaz znova.</p>'
+    + (createBlocked ? publicGameWarningHtml("public-game-warning") : '')
     + (errorText ? '<div class="err">'+esc(errorText)+'</div>' : '')
-    + (errorText && S.lastCreateConfig
+    + (errorText && S.lastCreateConfig && !createBlocked
         ? '<button class="btn btn-green" id="create-retry-btn">Skúsiť znova</button><div style="height:14px"></div>'
         : '')
     + '<div class="card">'
@@ -2084,7 +2116,8 @@ function renderHome(errorText){
     +   '<label class="fld">Počet pesničiek</label>'
     +   '<div class="seg" id="count-seg">'+counts+'</div>'
     +   '<div style="height:18px"></div>'
-    +   '<button class="btn btn-green" id="create-btn">Vytvoriť miestnosť</button>'
+    +   '<button class="btn btn-green" id="create-btn"'+(createBlocked?' disabled':'')+'>Vytvoriť miestnosť</button>'
+    +   (createBlocked ? '<p class="muted small">Vytvorenie miestnosti je tu zablokované – použi tlačidlo na verejnú hru vyššie.</p>' : '')
     +   '<p class="muted small">Miestnosť beží v tvojom prehliadači – nechaj túto stránku otvorenú počas celej hry. Hrá 30-sekundová ukážka priamo v telefóne každého hráča, bez Spotify. Výstrih je pevný od poskytovateľa a nemusí začínať od začiatku pesničky.</p>'
     + '</div>'
     + '<div class="card"><h2>Moje okruhy pesničiek</h2>'
@@ -2148,12 +2181,14 @@ function renderHome(errorText){
   });
   var retryBtn=$("#create-retry-btn");
   if (retryBtn) retryBtn.addEventListener("click", function(){
+    if (!canCreateRoomHere()){ toast("Miestnosť vytvor na verejnom odkaze."); return; }
     if (S.creating || !S.lastCreateConfig) return;
     retryBtn.disabled=true; retryBtn.textContent="Skúšam znova…";
     audio.unlock();
     startCreateRoom(S.lastCreateConfig, S.lastCreateExistingId, S.lastCreateBroker);
   });
   $("#create-btn").addEventListener("click", function(){
+    if (!canCreateRoomHere()){ toast("Miestnosť vytvor na verejnom odkaze."); return; }
     if (S.creating) return; /* opakované ťuknutie = žiadny druhý pokus */
     var name=$("#host-name").value.trim();
     if (!name){ toast("Zadaj svoje meno."); $("#host-name").focus(); return; }
@@ -2783,6 +2818,20 @@ function searchCustomTracks(){
    aktualizuje s jasným varovaním, že treba poslať nový odkaz. */
 function startCreateRoom(config, existingRoomId, existingHint){
   if (S.creating) return false;
+  if (!S.selftest && !canCreateRoomHere()){
+    /* Mimo verejnej adresy miestnosť nevznikne (ani obnovením
+       starej relácie): formulár sa vráti s varovaním a tlačidlom
+       na verejnú hru, zachovaným menom aj nastaveniami. Selftest
+       beží s mock transportom aj mimo verejnej adresy. */
+    S.lastCreateConfig=config;
+    S.lastCreateExistingId=existingRoomId||null;
+    S.lastHostName=config.hostName||S.lastHostName;
+    homeSel.categories=(config.categories||[]).slice();
+    homeSel.mode=config.mode||"free";
+    homeSel.songCount=config.songCount||10;
+    renderHome();
+    return false;
+  }
   S.creating=true;
   S.lastCreateConfig=config;
   S.lastCreateExistingId=existingRoomId||null;
@@ -3521,8 +3570,9 @@ function renderJoinError(text, kind){
 /* Vynútené načítanie aktuálnej stránky (obíde cache) so zachovaním
    odkazu na miestnosť. */
 function reloadFreshPage(){
-  var base=location.href.split("#")[0].split("?")[0];
-  location.href=base+"?v=9&cb="+Date.now()+location.hash;
+  /* Aj obnovenie ide na kanonickú verejnú adresu, nie na kópiu,
+     v ktorej je stránka práve otvorená. */
+  location.assign(PUBLIC_BASE+"?v=10&cb="+Date.now()+location.hash);
 }
 function renderReconnecting(){
   if (S.state){ showBanner("Pripojenie sa obnovuje…"); S.view="room"; return; }
@@ -3644,6 +3694,7 @@ function inviteHtml(){
       ? '<div class="warn" id="invite-changed"><strong>Spojenie sa presunulo na iný server.</strong><br>'
         +'Starý odkaz a QR kód už nemusia fungovať – pošli hosťom tento nový odkaz alebo im ukáž nový QR kód.</div>'
       : '')
+    +(!canCreateRoomHere() ? publicGameWarningHtml("public-game-warning-lobby") : '')
     +'<p class="muted" style="margin-top:0">Hosť naskenuje QR kód alebo otvorí odkaz v prehliadači telefónu, zadá meno a je v miestnosti. Žiadny účet ani kód miestnosti.</p>'
     +'<p class="muted small">Server miestnosti: '+esc(endpointLabel(S.endpoint))
     +' · '+GAME_VERSION+'</p>'
@@ -4054,7 +4105,7 @@ function stopSession(){
 }
 function goHome(){
   stopSession();
-  try{ history.replaceState(null,"",location.href.split("#")[0]); }catch(e){}
+  try{ history.replaceState(null,"",location.pathname+location.search); }catch(e){}
   renderHome();
 }
 /* Zámerne žiadny beforeunload roomClosed: reload/zahodenie tabu
@@ -4155,9 +4206,30 @@ function runSelftest(){
   check("body: −30/s po 3 s", pointsForTime(13000)===700);
   check("body: minimum 100", pointsForTime(60000)===100);
   check("odkaz pre hostí nesie cache-bust, protokol aj broker",
-    /\?v=9#room=ps3-test&p=2&t=m&b=1$/.test(inviteUrlFor("ps3-test",1,"mqtt")));
+    /\?v=10#room=ps3-test&p=2&t=m&b=1$/.test(inviteUrlFor("ps3-test",1,"mqtt")));
   check("odkaz na vlastný server nesie &t=s",
-    /\?v=9#room=ps3-test&p=2&t=s$/.test(inviteUrlFor("ps3-test",null,"server")));
+    /\?v=10#room=ps3-test&p=2&t=s$/.test(inviteUrlFor("ps3-test",null,"server")));
+  check("pozvánka je vždy kanonická verejná adresa, aj z cudzieho originu",
+    inviteUrlFor("ps3-test",null,"server")===
+      "https://filipacko.github.io/3-sekundy-slavy/?v=10#room=ps3-test&p=2&t=s" &&
+    inviteUrlFor("ps3-test",1,"mqtt").indexOf(
+      "https://filipacko.github.io/3-sekundy-slavy/?v=10#room=")===0 &&
+    PUBLIC_GAME_URL==="https://filipacko.github.io/3-sekundy-slavy/?v=10");
+  check("mimo verejného originu je vytvorenie miestnosti zablokované",
+    canCreateRoomHere("https://nieco.metaaiivm.com")===false &&
+    canCreateRoomHere("null")===false &&
+    canCreateRoomHere("")===false &&
+    canCreateRoomHere("https://filipacko.github.io")===true);
+  check("varovanie mimo verejnej adresy nesie tlačidlo na v10",
+    publicGameWarningHtml("public-game-warning").indexOf(
+      'href="https://filipacko.github.io/3-sekundy-slavy/?v=10"')>=0);
+  renderHome();
+  check("domov: mimo verejnej adresy varovanie + zablokované vytvorenie",
+    isPublicOrigin()
+      ? (!$("#public-game-warning") && !$("#create-btn").disabled)
+      : (!!$("#public-game-warning") && !!$("#public-game-warning-btn") &&
+         $("#public-game-warning-btn").getAttribute("href")===PUBLIC_GAME_URL &&
+         $("#create-btn").disabled));
   check("4 verejné MQTT brokery bez účtu (len záloha)", BROKERS.length===4 &&
     BROKERS.every(function(b){ return b.url.indexOf("wss://")===0; }));
   check("vlastný server je primárny, MQTT brokery len záloha",
@@ -4724,12 +4796,17 @@ function runSelftest(){
     setAllDown("error"); clients=[];
     startCreateRoom(cfg, null);
     startCreateRoom(cfg, null);
-    return waitFor(function(){ return $("#create-retry-btn"); }, 5000)
+    /* Mimo verejnej adresy je Skúsiť znova zámerne skryté
+       (vytvorenie je zablokované), čaká sa preto na chybu. */
+    return waitFor(function(){
+      return app.innerHTML.indexOf("ani na jeden")>=0; }, 5000)
     .then(function(){
       check("všetky servery zlyhali: chyba so Skúsiť znova, nie spinner",
         clients.length===BROKERS.length && !S.creating && !$(".spinner") &&
         app.innerHTML.indexOf("ani na jeden")>=0 &&
         app.innerHTML.indexOf("Diagnostika")>=0 &&
+        (canCreateRoomHere() ? !!$("#create-retry-btn")
+                             : !!$("#public-game-warning")) &&
         $("#host-name").value==="FilipTest");
       /* 2. zrušenie počas čakania vráti formulár */
       setAllDown("never"); clients=[];
@@ -4757,7 +4834,7 @@ function runSelftest(){
       check("prepnutie na záložný broker vytvorí miestnosť",
         !!S.engine && S.brokerIdx===1);
       check("pozvánka nesie cache-bust, protokol, broker a 128-bitové ID",
-        /\?v=9#room=[0-9a-f]{32}&p=2&t=m&b=1$/.test(S.inviteUrl));
+        /^https:\/\/filipacko\.github\.io\/3-sekundy-slavy\/\?v=10#room=[0-9a-f]{32}&p=2&t=m&b=1$/.test(S.inviteUrl));
       check("QR kód sa vytvoril bez CDN",
         !!($("#qr-wrap") && $("#qr-wrap").innerHTML.indexOf("<svg")>=0));
       /* 4. výpadok brokera hostiteľa v lobby: banner, miestnosť

@@ -293,7 +293,13 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
    začiatku pesničky.
    ============================================================ */
 
-var GAME_VERSION = "v7 · 26. 12. 2026";
+var GAME_VERSION = "v8 · 26. 12. 2026";
+/* Verzia protokolu miestnosti. Nesie ju pozvánka (&p=), hello/join
+   aj odpovede hostiteľa. Hosť so staršou stránkou z cache dostane
+   jasnú hlášku a obnovenie stránky, nie tiché zlyhanie. Protokol 2
+   je spätne kompatibilný s v7 (rovnaké správy, len navyše polia,
+   opakovania a prítomnosť hostiteľa). */
+var PROTOCOL = 2;
 var CATEGORIES = [
   { id:"sk-klasiky", name:"Slovenské klasiky", hint:"Elán, Team, Žbirka, Gombitová…" },
   { id:"cs-hity", name:"Československé hity", hint:"80. a 90. roky: Lucie, Gott, Olympic…" },
@@ -466,7 +472,7 @@ function createHostEngine(opts){
 
   function publicState(){
     var st = {
-      type:"state", phase:phase, paused:paused, mode:config.mode,
+      type:"state", proto:PROTOCOL, phase:phase, paused:paused, mode:config.mode,
       categories:config.categories, categoryNames:categoryNames,
       maxPlayers:timing.maxPlayers, songCount:config.songCount,
       hostName:config.hostName,
@@ -527,7 +533,7 @@ function createHostEngine(opts){
   function sendTo(p, msg){ if (p && !p.isHost) opts.send(p.id, msg); }
 
   function roomInfo(){
-    return { type:"roomInfo", mode:config.mode, hostName:config.hostName,
+    return { type:"roomInfo", proto:PROTOCOL, mode:config.mode, hostName:config.hostName,
       categories:config.categories, categoryNames:categoryNames,
       maxPlayers:timing.maxPlayers, songCount:config.songCount, phase:phase,
       playerCount:players.length,
@@ -584,8 +590,16 @@ function createHostEngine(opts){
   var hostPlayer = addPlayer(opts.hostToken, config.hostName,
     config.mode==="free" ? null : 0, true);
 
+  /* Prítomnosť hostiteľa: transport ju pravidelne oznamuje
+     (retained, kde to server/broker dovolí), aby hosť pred vstupom
+     vedel, že miestnosť žije, a vedel rozlíšiť zavretú miestnosť
+     od nedostupného servera. */
+  function presence(closedFlag){
+    return { type:"presence", proto:PROTOCOL, hostName:config.hostName,
+      phase:phase, playerCount:players.length, closed:!!closedFlag, ts:now() };
+  }
   function welcome(p){
-    sendTo(p, { type:"welcome", playerId:p.id, mode:config.mode,
+    sendTo(p, { type:"welcome", proto:PROTOCOL, playerId:p.id, mode:config.mode,
       categories:config.categories, categoryNames:categoryNames,
       songCount:config.songCount, hostName:config.hostName });
     if (round && round.url && phase!=="lobby" && phase!=="finished")
@@ -788,31 +802,52 @@ function createHostEngine(opts){
   }
 
   /* ---- správy od hostí ---- */
+  function versionTooNew(msg){
+    return typeof msg.proto==="number" && msg.proto>PROTOCOL;
+  }
   function handleGuestMessage(token, msg, reply){
     if (closed || !msg || !msg.type) return;
-    if (msg.type==="hello"){ reply(roomInfo()); return; }
-    if (msg.type==="ping"){ reply({ type:"pong", t0:msg.t0, hostNowMs:now() }); return; }
+    if (msg.type==="hello"){
+      if (versionTooNew(msg)){
+        reply({ type:"versionError", proto:PROTOCOL,
+          text:"Miestnosť beží na staršej verzii hry než tvoja stránka. Požiadaj hostiteľa, nech obnoví stránku a vytvorí miestnosť znova, alebo otvor najnovší odkaz od neho." });
+        return;
+      }
+      reply(roomInfo()); return;
+    }
+    if (msg.type==="ping"){ reply({ type:"pong", proto:PROTOCOL, t0:msg.t0, hostNowMs:now() }); return; }
     if (msg.type==="join"){
+      /* Join je idempotentný: hosť ho opakuje, kým nedostane ack,
+         a opakovaný join s tým istým tokenom nikdy nevytvorí
+         druhého hráča – len znova pošle ack s celým stavom. */
+      if (versionTooNew(msg)){
+        reply({ type:"joinError", code:"version", proto:PROTOCOL,
+          text:"Miestnosť beží na staršej verzii hry než tvoja stránka. Požiadaj hostiteľa, nech obnoví stránku a vytvorí miestnosť znova." });
+        return;
+      }
+      if (kickedTokens[token]){
+        reply({ type:"joinError", code:"kicked",
+          text:"Hostiteľ ťa z tejto miestnosti vyhodil." });
+        return;
+      }
       var existing = byToken[token];
       if (existing && !existing.isHost){
         existing.connected=true; existing.lastSeenMs=now();
         if (msg.name) existing.name=uniqueName(msg.name, existing);
-        reply({ type:"joined", playerId:existing.id });
+        reply({ type:"joined", proto:PROTOCOL, playerId:existing.id,
+                roomInfo:roomInfo(), state:publicState() });
         welcome(existing);
         return;
       }
       var name = String(msg.name||"").trim().slice(0,20);
-      if (!name){ reply({ type:"joinError", text:"Zadaj meno." }); return; }
+      if (!name){ reply({ type:"joinError", code:"name", text:"Zadaj meno." }); return; }
       var team = config.mode==="free" ? null : (msg.team===1?1:0);
       var err = checkJoin(team, false);
-      if (err){ reply({ type:"joinError", text:err }); return; }
-      if (kickedTokens[token]){
-        reply({ type:"joinError", text:"Hostiteľ ťa z tejto miestnosti vyhodil." });
-        return;
-      }
+      if (err){ reply({ type:"joinError", code:"full", text:err }); return; }
       name = uniqueName(name);
       var p = addPlayer(token, name, team, false);
-      reply({ type:"joined", playerId:p.id });
+      reply({ type:"joined", proto:PROTOCOL, playerId:p.id,
+              roomInfo:roomInfo(), state:publicState() });
       welcome(p);
       return;
     }
@@ -938,7 +973,7 @@ function createHostEngine(opts){
   broadcastState();
   return {
     hostPlayer:hostPlayer,
-    state:publicState, roomInfo:roomInfo, lobbyCheck:lobbyCheck,
+    state:publicState, roomInfo:roomInfo, presence:presence, lobbyCheck:lobbyCheck,
     handleGuestMessage:handleGuestMessage, disconnect:disconnect,
     hostBuzz:function(key){ handleBuzz(hostPlayer,{key:key}); },
     hostAnswer:function(key,idx){ handleAnswer(hostPlayer,{key:key,optionIndex:idx}); },
@@ -1163,6 +1198,13 @@ var app = $("#app");
 var S = {
   role:null, mqtt:null, roomId:null, engine:null,
   brokerIdx:null, preferredBroker:0, tokenByPlayerId:{},
+  /* transport: endpoint = {kind:"server"} | {kind:"mqtt",brokerIdx}.
+     Primárny je vlastný server miestností, verejné MQTT brokery sú
+     len záloha. Pozvánka nesie skutočný endpoint hostiteľa. */
+  endpoint:null, inviteShared:false, inviteChanged:false,
+  diag:null, presenceTimer:null, watchdogTimer:null,
+  helloTimer:null, joinRepeatTimer:null, hostReconnect:null,
+  guestKick:null, hostKick:null, lastRxAt:0, joinName:null, joinTeam:0,
   token:null, myId:null, guestReconnect:null, wakeLock:null,
   channel:null,
   state:null, options:null, offsetMs:0, lastPongAt:0,
@@ -1432,11 +1474,22 @@ function requestCloseRoom(){
     "Áno, zavrieť miestnosť",
     function(){
       S.allowLeave=true;
+      /* Najprv oznám zavretie (retained prítomnosť + roomClosed),
+         aby hosť dostal konkrétnu hlášku, nie čakanie na timeout. */
+      var done=false;
+      var finish=function(){
+        if (done) return; done=true;
+        try{ sessionStorage.removeItem("ps-host-room");
+             sessionStorage.removeItem("ps-host-config");
+             sessionStorage.removeItem("ps-host-broker");
+             sessionStorage.removeItem("ps-host-endpoint"); }catch(e){}
+        goHome();
+      };
+      var p=S.publishPresenceClosed ? S.publishPresenceClosed()
+                                   : Promise.resolve(false);
       if (S.engine) S.engine.close();
-      try{ sessionStorage.removeItem("ps-host-room");
-           sessionStorage.removeItem("ps-host-config");
-           sessionStorage.removeItem("ps-host-broker"); }catch(e){}
-      goHome();
+      p.then(function(){ setTimeout(finish, 250); }, finish);
+      setTimeout(finish, 1200);
     });
 }
 window.addEventListener("popstate", function(){
@@ -1446,27 +1499,87 @@ window.addEventListener("popstate", function(){
   if (S.role==="host") requestCloseRoom(); else requestLeaveRoom();
 });
 
-function inviteUrlFor(roomId, brokerIdx){
-  return location.href.split("#")[0] + "#room=" + roomId + "&b=" + (brokerIdx||0);
+/* Pozvánka pre hostí: ?v=8 je cache-bust (hosť so starou stránkou
+   v cache si vynúti načítanie aktuálnej), &p= je verzia protokolu,
+   &t=s vlastný server / &t=m&b=N záložný MQTT broker, na ktorom
+   hostiteľ práve je. Staré odkazy (#room=…&b=N) fungujú ďalej. */
+function inviteUrlFor(roomId, brokerIdx, transport){
+  var base=location.href.split("#")[0].split("?")[0];
+  var hash="#room="+roomId+"&p="+PROTOCOL
+    +(transport==="server" ? "&t=s" : "&t=m&b="+(brokerIdx||0));
+  return base+"?v=8"+hash;
+}
+function endpointKey(ep){
+  if (!ep) return "-";
+  return ep.kind==="server" ? "s" : "m"+ep.brokerIdx;
+}
+function endpointFromKey(key){
+  if (key==="s") return { kind:"server" };
+  var m=/^m(\d+)$/.exec(key||"");
+  return m ? { kind:"mqtt", brokerIdx:+m[1] } : null;
+}
+function endpointLabel(ep){
+  if (!ep) return "–";
+  return ep.kind==="server" ? "vlastný server" : BROKERS[ep.brokerIdx].name;
+}
+/* Diagnostika pripojenia: kroky, ktoré hosť/hostiteľ vidí priamo
+   v hre a môže poslať screenshotom – je z nich jasné, kde to padlo. */
+function resetDiag(role){
+  S.diag={ role:role, endpoint:null, attempts:0,
+    connected:false, everConnected:false, helloSent:0, hostSeen:false,
+    presenceSeen:false, roomInfoSeen:false, joinSent:0, ackSeen:false,
+    versionError:false, roomClosed:false, lastError:"" };
+  return S.diag;
+}
+function diagText(){
+  var d=S.diag;
+  if (!d) return "";
+  function mark(v){ return v?"✓":"✗"; }
+  return "Diagnostika: "+GAME_VERSION+" · protokol "+PROTOCOL
+    +" · server: "+endpointLabel(d.endpoint)
+    +" · pokusov: "+d.attempts
+    +" · pripojený na server: "+mark(d.everConnected)
+    +" · hostiteľ nájdený: "+mark(d.hostSeen||d.presenceSeen)
+    +" · info o miestnosti: "+mark(d.roomInfoSeen)
+    +" · vstup odoslaný: "+(d.joinSent?("✓ ("+d.joinSent+"×)"):"✗")
+    +" · potvrdenie vstupu: "+mark(d.ackSeen)
+    +(d.lastError?" · posledná chyba: "+d.lastError:"");
+}
+function diagHtml(){
+  var t=diagText();
+  return t ? '<p class="muted small" id="diag-line" style="word-break:break-word">'+esc(t)+'</p>' : "";
 }
 /* ============================================================
-   Transport: MQTT cez secure WebSocket, minimálny klient priamo
-   v stránke (žiadna CDN knižnica). Predtým PeerJS/WebRTC: keď
-   jediný verejný broker 0.peerjs.com z telefónu neodpovedal,
-   miestnosť vôbec nevznikla. Herné správy sú malé JSON, WebRTC
-   dátový kanál netreba – stačí pub/sub. Štyri verejné brokery
-   bez účtu, pri zlyhaní sa automaticky skúša ďalší a funkčný
-   sa zapamätá pre reláciu; odkaz pre hostí nesie aj broker.
-   ID miestnosti (128 náhodných bitov) je len v odkaze/QR a
-   nikdy sa neposiela brokeru: názov témy je hash ID a všetky
-   správy sú šifrované AES-GCM kľúčom odvodeným z ID. Kto na
-   verejnom brokeri odoberá wildcard, vidí len nečitateľné
-   témy a šifrovaný text – nevie nájsť miestnosť, čítať mená
-   ani podvrhnúť správu.
+   Transport miestností – primárne VLASTNÝ server, MQTT len záloha.
+
+   ROOM_SERVER_URL je jediné miesto, kde sa po nasadení servera
+   (Cloudflare Worker + Durable Object, kód v server/) doplní jeho
+   adresa, napr. "wss://3-sekundy-slavy-rooms.<ucet>.workers.dev"
+   (bez lomky na konci). Kým je prázdna, hra beží len cez záložné
+   verejné MQTT brokery ako doteraz. Po vyplnení je vlastný server
+   primárny a MQTT zostáva zálohou pre prípad, že server alebo
+   sieť hosťa workers.dev nepustí – protokoly sa nemiešajú, lebo
+   pozvánka nesie skutočný transport hostiteľa (&t=s / &t=m&b=N)
+   a hosť pri neúspechu prehľadá aj ostatné endpointy. Herné
+   správy sú na oboch transportoch totožné šifrované obálky.
+
+   Prečo vlastný server: verejné brokery nemajú žiadnu záruku
+   dostupnosti, limity ani podporu – keď neodpovedajú, miestnosť
+   nevznikne a nedá sa to opraviť v stránke. Vlastný server drží
+   miestnosti a pripojenia, preposiela správy, drží retained
+   prítomnosť hostiteľa a beží na bežnom HTTPS/WebSocket porte,
+   ktorý prejde aj tam, kde MQTT porty blokuje sieť.
+
+   ID miestnosti (128 náhodných bitov) je len v odkaze/QR a nikdy
+   sa neposiela serveru ani brokeru: názov témy je hash ID a všetky
+   správy sú šifrované AES-GCM kľúčom odvodeným z ID. Server ani
+   broker nevidia mená, odpovede ani nevedia správu podvrhnúť.
      ps3/v1/<hash>/h        hostia -> hostiteľ (obálka {t,m})
      ps3/v1/<hash>/all      hostiteľ -> všetci hostia (stav)
      ps3/v1/<hash>/g/<tok>  hostiteľ -> jeden hosť (možnosti)
+     ps3/v1/<hash>/presence hostiteľ -> všetci (retained heartbeat)
    ============================================================ */
+var ROOM_SERVER_URL = "";
 var BROKERS = [
   { name:"EMQX",      url:"wss://broker.emqx.io:8084/mqtt" },
   { name:"HiveMQ",    url:"wss://broker.hivemq.com:8884/mqtt" },
@@ -1481,6 +1594,25 @@ function brokerOrder(first){
     }
   });
   return order;
+}
+/* Všetky endpointy v poradí skúšania. first = endpoint, ktorý má
+   ísť prvý (z pozvánky alebo posledný funkčný), zvyšok nasleduje:
+   vlastný server, potom záložné brokery. Hosť tak nájde hostiteľa
+   aj po jeho failoveri na iný transport/broker, než nesie odkaz. */
+function endpointOrder(first){
+  var pool=[];
+  if (ROOM_SERVER_URL) pool.push({ kind:"server" });
+  BROKERS.forEach(function(b,i){ pool.push({ kind:"mqtt", brokerIdx:i }); });
+  if (!first) return pool;
+  var key=endpointKey(first), out=[], seen={};
+  pool.forEach(function(ep){
+    if (endpointKey(ep)===key && !seen[key]){ seen[key]=true; out.unshift(ep); }
+    else out.push(ep);
+  });
+  /* endpoint z pozvánky, ktorý už nie je v poole (napr. server
+     medzitým vypnutý), sa skúsi aj tak ako prvý */
+  if (!seen[key]) out.unshift(first);
+  return out;
 }
 function bytesToHex(u8){
   return Array.prototype.map.call(u8, function(b){
@@ -1514,7 +1646,8 @@ function deriveRoomChannel(roomId){
       var base="ps3/v1/"+topicId;
       var sendQueue=Promise.resolve();
       return {
-        topics:{ host:base+"/h", all:base+"/all",
+        id:topicId,
+        topics:{ host:base+"/h", all:base+"/all", presence:base+"/presence",
                  guest:function(token){ return base+"/g/"+token; } },
         encode:function(obj){
           var run=function(){
@@ -1548,19 +1681,28 @@ function deriveRoomChannel(roomId){
     });
   });
 }
-function publishSecure(client, channel, topic, obj){
-  if (!client || !channel) return;
-  channel.encode(obj).then(function(payload){
-    if (client.isOpen()) client.publish(topic, payload);
-  }).catch(function(){});
+/* Vráti Promise<boolean>: true len keď správa naozaj odišla
+   (pri MQTT až po PUBACK od brokera). Nič sa ticho nezahadzuje –
+   volajúci vie, že má opakovať (hello/join/ack opakovania). */
+function publishSecure(client, channel, topic, obj, retain){
+  if (!client || !channel) return Promise.resolve(false);
+  return channel.encode(obj).then(function(payload){
+    if (!client.isOpen()) return false;
+    return client.publish(topic, payload, retain);
+  }).then(function(ok){ return ok!==false; })
+  .catch(function(){ return false; });
 }
 /* Každé čakanie pri vytváraní miestnosti a pripájaní hosťa má
    limit a po ňom sa skúša ďalší server – nikdy nekonečné točenie. */
 var CONNECT = {
-  brokerMs:6000,       /* jeden broker: WebSocket + CONNACK + SUBACK */
-  guestHostWaitMs:3500,/* čakanie na odpoveď hostiteľa na brokeri */
-  joinTotalMs:45000,   /* celkový limit prvého pripojenia hosťa */
-  joinAckMs:9000,      /* čakanie na potvrdenie vstupu do miestnosti */
+  brokerMs:6000,       /* jeden endpoint: WebSocket + handshake + subscribe */
+  guestHostWaitMs:4000,/* čakanie na hostiteľa na jednom endpointe */
+  joinTotalMs:60000,   /* celkový limit hľadania miestnosti hosťom */
+  joinAckMs:25000,     /* limit na potvrdenie vstupu (join sa opakuje) */
+  helloRepeatMs:1200,  /* hello sa opakuje, kým nepríde info o miestnosti */
+  joinRepeatMs:1500,   /* join sa opakuje, kým nepríde ack */
+  presenceMs:5000,     /* heartbeat prítomnosti hostiteľa */
+  presenceFreshMs:20000,/* retained prítomnosť staršia = hostiteľ offline */
   retryDelayMs:800,
   slowHintMs:3500      /* po tomto čase obrazovka povie, že to trvá dlho */
 };
@@ -1611,8 +1753,10 @@ function mqttConnectPacket(clientId){
 function mqttSubscribePacket(pid, topic){
   return mqttPacketBytes(0x82, [pid>>8,pid&255].concat(mqttStrBytes(topic),[1]));
 }
-function mqttPublishPacket(pid, topic, payload){
-  return mqttPacketBytes(0x32, mqttStrBytes(topic).concat(
+function mqttPublishPacket(pid, topic, payload, retain, dup){
+  /* QoS 1 (0x32) + prípadne RETAIN (0x01) a DUP pri opakovaní (0x08) */
+  var head=0x32 | (retain?0x01:0) | (dup?0x08:0);
+  return mqttPacketBytes(head, mqttStrBytes(topic).concat(
     [pid>>8,pid&255], Array.prototype.slice.call(new TextEncoder().encode(payload))));
 }
 function createMqttParser(onPacket){
@@ -1644,14 +1788,23 @@ function mqttParsePublish(flags, body){
            payload:new TextDecoder().decode(body.slice(pos)) };
 }
 function createMqttClient(opts){
-  var ws=null, nextPid=1, pendingSub={}, closed=false, opened=false;
+  var ws=null, nextPid=1, pendingSub={}, pendingPub={}, closed=false, opened=false;
   var lastRx=0, pingTimer=null, connectResolve=null, connectReject=null;
   function sendRaw(bytes){
-    if (ws && ws.readyState===1){ try{ ws.send(bytes); }catch(e){} }
+    if (ws && ws.readyState===1){ try{ ws.send(bytes); return true; }catch(e){} }
+    return false;
   }
   function nextPacketId(){ nextPid=nextPid%65535+1; return nextPid; }
+  function failPendingPub(){
+    Object.keys(pendingPub).forEach(function(pid){
+      clearTimeout(pendingPub[pid].timer);
+      pendingPub[pid].resolve(false);
+    });
+    pendingPub={};
+  }
   var parser=createMqttParser(function(type, flags, body){
     lastRx=Date.now();
+    if (opts.onActivity) opts.onActivity();
     if (type===2){ /* CONNACK */
       var rc=body[1];
       if (rc===0){ opened=true; if (connectResolve) connectResolve(); }
@@ -1664,11 +1817,21 @@ function createMqttClient(opts){
       if (m.pid!=null && m.qos===2)
         sendRaw(new Uint8Array([0x50,2,m.pid>>8,m.pid&255])); /* PUBREC */
       opts.onMessage(m.topic, m.payload);
+    } else if (type===4){ /* PUBACK: broker potvrdil našu QoS 1 správu */
+      var ppid=(body[0]<<8)|body[1];
+      if (pendingPub[ppid]){
+        clearTimeout(pendingPub[ppid].timer);
+        pendingPub[ppid].resolve(true);
+        delete pendingPub[ppid];
+      }
     } else if (type===9){ /* SUBACK */
       var pid=(body[0]<<8)|body[1];
-      if (pendingSub[pid]){ pendingSub[pid](); delete pendingSub[pid]; }
+      if (pendingSub[pid]){
+        var cb=pendingSub[pid]; delete pendingSub[pid];
+        cb(body[2]===0x80 ? new Error("suback refused") : null);
+      }
     }
-    /* PUBACK/PINGRESP: stačí lastRx vyššie */
+    /* PINGRESP: stačí lastRx vyššie */
   });
   return {
     connect:function(timeoutMs){
@@ -1691,18 +1854,22 @@ function createMqttClient(opts){
           sendRaw(mqttConnectPacket(opts.clientId));
           pingTimer=setInterval(function(){
             if (closed) return;
+            /* Polomŕtve spojenie (prepnutie Wi-Fi/dáta, zamknutá
+               obrazovka): broker na PINGREQ neodpovedá – zavri a
+               nechaj hru znovupripojiť, namiesto tichého visenia. */
             if (document.visibilityState==="visible" &&
-                Date.now()-lastRx>75000){
-              try{ ws.close(); }catch(e){} /* mŕtve spojenie */
+                Date.now()-lastRx>40000){
+              try{ ws.close(); }catch(e){}
               return;
             }
             sendRaw(new Uint8Array([0xC0,0])); /* PINGREQ */
-          }, 20000);
+          }, 15000);
         };
         ws.onmessage=function(ev){ parser.feed(new Uint8Array(ev.data)); };
         ws.onerror=function(){ if (!opened) bad(new Error("ws-error")); };
         ws.onclose=function(){
           clearInterval(pingTimer);
+          failPendingPub();
           if (!opened){ bad(new Error("ws-closed")); return; }
           opened=false;
           if (!closed && opts.onClose) opts.onClose();
@@ -1715,16 +1882,41 @@ function createMqttClient(opts){
         var timer=setTimeout(function(){
           delete pendingSub[id]; reject(new Error("suback timeout"));
         }, timeoutMs||4000);
-        pendingSub[id]=function(){ clearTimeout(timer); resolve(); };
-        sendRaw(mqttSubscribePacket(id, topic));
+        pendingSub[id]=function(err){
+          clearTimeout(timer);
+          if (err) reject(err); else resolve();
+        };
+        if (!sendRaw(mqttSubscribePacket(id, topic))){
+          clearTimeout(timer); delete pendingSub[id];
+          reject(new Error("ws-not-open"));
+        }
       });
     },
-    publish:function(topic, payload){
-      sendRaw(mqttPublishPacket(nextPacketId(), topic, payload));
+    /* QoS 1 so skutočným potvrdením: čaká na PUBACK, bez neho
+       správu opakuje s DUP príznakom (max 3×). Vráti true/false,
+       nič sa nestratí potichu. */
+    publish:function(topic, payload, retain){
+      var self=this;
+      return new Promise(function(resolve){
+        if (!self.isOpen()){ resolve(false); return; }
+        var pid=nextPacketId(), tries=0;
+        function attempt(){
+          tries++;
+          if (!sendRaw(mqttPublishPacket(pid, topic, payload, retain, tries>1))){
+            delete pendingPub[pid]; resolve(false); return;
+          }
+          pendingPub[pid]={ resolve:resolve, timer:setTimeout(function(){
+            if (tries>=3){ delete pendingPub[pid]; resolve(false); }
+            else attempt();
+          }, 2500) };
+        }
+        attempt();
+      });
     },
     isOpen:function(){ return opened && !!ws && ws.readyState===1; },
     close:function(){
       closed=true; clearInterval(pingTimer);
+      failPendingPub();
       if (ws && ws.readyState===1){
         try{ ws.send(new Uint8Array([0xE0,0])); }catch(e){} /* DISCONNECT */
       }
@@ -1733,8 +1925,109 @@ function createMqttClient(opts){
     }
   };
 }
-/* Selftest nahradí mock brokerom; hra vždy používa túto fabriku. */
-var mqttClientFactory=createMqttClient;
+
+/* ---- klient vlastného servera miestností (WebSocket, JSON rámce)
+   Protokol (server/worker.js):
+     klient -> server: {op:"sub",topic} {op:"pub",topic,payload,retain}
+                       {op:"ping"}
+     server -> klient: {op:"hello",protocol,server} {op:"suback",topic}
+                       {op:"msg",topic,payload,retained} {op:"pong"}
+   Server miestnosť smeruje podľa hashu kanála v ceste /room/<hash>,
+   drží retained prítomnosť a preposiela šifrované správy. Rovnaké
+   rozhranie ako MQTT klient, takže zvyšok hry transport nerieši. */
+function createServerClient(opts){
+  var ws=null, closed=false, opened=false, lastRx=0, pingTimer=null;
+  var pendingSub={};
+  function sendFrame(obj){
+    if (ws && ws.readyState===1){
+      try{ ws.send(JSON.stringify(obj)); return true; }catch(e){}
+    }
+    return false;
+  }
+  return {
+    connect:function(timeoutMs){
+      return new Promise(function(resolve, reject){
+        var settled=false;
+        var timer=setTimeout(function(){
+          if (settled) return; settled=true;
+          closed=true; clearInterval(pingTimer);
+          try{ if (ws) ws.close(); }catch(e){}
+          reject(new Error("timeout"));
+        }, timeoutMs);
+        function ok(){ if (!settled){ settled=true; clearTimeout(timer); resolve(); } }
+        function bad(e){ if (!settled){ settled=true; clearTimeout(timer); reject(e); } }
+        var url=ROOM_SERVER_URL.replace(/\/+$/,"")+"/room/"+opts.channelId;
+        try{ ws=new WebSocket(url); }
+        catch(e){ bad(e); return; }
+        ws.onopen=function(){
+          lastRx=Date.now();
+          pingTimer=setInterval(function(){
+            if (closed) return;
+            if (document.visibilityState==="visible" &&
+                Date.now()-lastRx>40000){
+              try{ ws.close(); }catch(e){} /* mŕtve spojenie */
+              return;
+            }
+            sendFrame({ op:"ping" });
+          }, 15000);
+        };
+        ws.onmessage=function(ev){
+          lastRx=Date.now();
+          if (opts.onActivity) opts.onActivity();
+          var frame=null;
+          try{ frame=JSON.parse(ev.data); }catch(e){ return; }
+          if (!frame || !frame.op) return;
+          if (frame.op==="hello"){ opened=true; ok(); }
+          else if (frame.op==="suback"){
+            var cb=pendingSub[frame.topic];
+            if (cb){ delete pendingSub[frame.topic]; cb(); }
+          }
+          else if (frame.op==="msg"){
+            opts.onMessage(frame.topic, frame.payload);
+          }
+          /* pong: stačí lastRx */
+        };
+        ws.onerror=function(){ if (!opened) bad(new Error("ws-error")); };
+        ws.onclose=function(){
+          clearInterval(pingTimer);
+          if (!opened){ bad(new Error("ws-closed")); return; }
+          opened=false;
+          if (!closed && opts.onClose) opts.onClose();
+        };
+      });
+    },
+    subscribe:function(topic, timeoutMs){
+      return new Promise(function(resolve, reject){
+        var timer=setTimeout(function(){
+          delete pendingSub[topic]; reject(new Error("suback timeout"));
+        }, timeoutMs||4000);
+        pendingSub[topic]=function(){ clearTimeout(timer); resolve(); };
+        if (!sendFrame({ op:"sub", topic:topic })){
+          clearTimeout(timer); delete pendingSub[topic];
+          reject(new Error("ws-not-open"));
+        }
+      });
+    },
+    publish:function(topic, payload, retain){
+      /* WebSocket nad TCP: odoslaný rámec buď dorazí, alebo spojenie
+         spadne a onClose spustí znovupripojenie + opakovanie joinu. */
+      return Promise.resolve(
+        sendFrame({ op:"pub", topic:topic, payload:payload, retain:!!retain }));
+    },
+    isOpen:function(){ return opened && !!ws && ws.readyState===1; },
+    close:function(){
+      closed=true; clearInterval(pingTimer);
+      try{ if (ws) ws.close(); }catch(e){}
+      opened=false;
+    }
+  };
+}
+/* Selftest nahradí mock transportom; hra vždy používa túto fabriku. */
+function transportClientFactory(ep, opts){
+  if (ep && ep.kind==="server") return createServerClient(opts);
+  opts.url=BROKERS[ep.brokerIdx].url;
+  return createMqttClient(opts);
+}
 
 /* ---------- domovská obrazovka (vytvorenie miestnosti) ---------- */
 var homeSel = { categories:["sk-klasiky","cs-hity"], mode:"free", songCount:10 };
@@ -2477,22 +2770,23 @@ function searchCustomTracks(){
   });
 }
 
-/* ---------- hostiteľ: miestnosť cez MQTT broker ---------- */
-/* Vytvorenie skúša brokery po poradí (najprv zapamätaný funkčný,
-   pri obnove ten z odkazu), každý s limitom CONNECT.brokerMs.
-   Buď lobby, alebo slovenská chyba so Skúsiť znova. Nikdy
-   nekonečný spinner; pokus sa dá zrušiť a formulár sa vráti
-   so zachovaným menom aj nastaveniami. Výpadok brokera počas
-   hry: engine beží ďalej, obrazovka zostáva, len banner;
-   znovupripojenie najprv na ten istý broker (hostia sú tam),
-   po opakovanom zlyhaní na ďalší – hostia hostiteľa nájdu
-   cyklovaním brokerov a pozvánka sa aktualizuje. */
-function startCreateRoom(config, existingRoomId, existingBrokerIdx){
+/* ---------- hostiteľ: miestnosť cez vlastný server / záložný broker ---------- */
+/* Vytvorenie skúša endpointy po poradí (vlastný server prvý, potom
+   záložné MQTT brokery; pri obnove miestnosti najprv ten z odkazu),
+   každý s limitom CONNECT.brokerMs. Buď lobby, alebo konkrétna
+   slovenská chyba so Skúsiť znova a diagnostikou. Nikdy nekonečný
+   spinner; pokus sa dá zrušiť a formulár sa vráti so zachovaným
+   menom aj nastaveniami. Výpadok počas hry: engine beží ďalej,
+   obrazovka zostáva, len banner; znovupripojenie najprv na ten
+   istý endpoint (hostia sú tam), po opakovanom zlyhaní na ďalší –
+   hostia hostiteľa nájdu prehľadaním endpointov a pozvánka sa
+   aktualizuje s jasným varovaním, že treba poslať nový odkaz. */
+function startCreateRoom(config, existingRoomId, existingHint){
   if (S.creating) return false;
   S.creating=true;
   S.lastCreateConfig=config;
   S.lastCreateExistingId=existingRoomId||null;
-  S.lastCreateBroker=(existingBrokerIdx!=null?existingBrokerIdx:null);
+  S.lastCreateBroker=(typeof existingHint==="number"?existingHint:null);
   S.lastHostName=config.hostName||S.lastHostName;
   homeSel.categories=(config.categories||[]).slice();
   homeSel.mode=config.mode||"free";
@@ -2501,10 +2795,16 @@ function startCreateRoom(config, existingRoomId, existingBrokerIdx){
   S.role="host"; S.hostConfig=config; S.joined=true; S.options=null;
   S.state=null; S.engine=null; S.tokenByPlayerId={};
   S.reconnecting=false; S.renderSig=null;
+  S.inviteShared=false; S.inviteChanged=false; S.endpoint=null;
+  resetDiag("host");
   S.roomId=existingRoomId||randHex(16); /* 128 bitov, len v odkaze */
   var channel=null, topics=null, recvQueue=Promise.resolve();
-  var order=brokerOrder(existingBrokerIdx!=null?existingBrokerIdx:S.preferredBroker);
-  var attemptIdx=0, reconnectAttempt=0;
+  var firstEp = (existingHint && typeof existingHint==="object") ? existingHint
+    : (typeof existingHint==="string" ? endpointFromKey(existingHint)
+    : (typeof existingHint==="number" ? { kind:"mqtt", brokerIdx:existingHint }
+    : null));
+  var order=endpointOrder(firstEp);
+  var attemptIdx=0, reconnectAttempt=0, reconnectTimerId=null;
 
   function cancel(){
     if (gen!==S.gen) return;
@@ -2514,7 +2814,37 @@ function startCreateRoom(config, existingRoomId, existingBrokerIdx){
   function failFinal(text){
     if (gen!==S.gen) return;
     S.creating=false;
+    if (S.diag) S.diag.lastError=text;
     renderHome(text);
+  }
+  function publishPresence(closedFlag){
+    if (!S.engine || !S.mqtt || !channel) return Promise.resolve(false);
+    return publishSecure(S.mqtt, channel, topics.presence,
+      S.engine.presence(closedFlag), true);
+  }
+  S.publishPresenceClosed=function(){ return publishPresence(true); };
+  function startPresence(){
+    clearInterval(S.presenceTimer);
+    publishPresence(false);
+    S.presenceTimer=setInterval(function(){
+      if (gen!==S.gen || S.role!=="host") return;
+      publishPresence(false);
+    }, CONNECT.presenceMs);
+    /* Watchdog polomŕtveho spojenia: žiadna aktivita zo servera
+       dlhšie než 40 s pri zapnutej obrazovke = znovupripojenie,
+       aj keď WebSocket formálne ešte nespadol (prepnutie siete,
+       zamknutá obrazovka). */
+    clearInterval(S.watchdogTimer);
+    S.lastRxAt=Date.now();
+    S.watchdogTimer=setInterval(function(){
+      if (gen!==S.gen || S.role!=="host" || !S.engine || !S.mqtt) return;
+      if (document.visibilityState==="visible" &&
+          Date.now()-S.lastRxAt>40000){
+        var dead=S.mqtt;
+        try{ dead.close(); }catch(e){}
+        if (S.mqtt===dead) hostConnLost();
+      }
+    }, 5000);
   }
   function onHostMessage(payload){
     /* dešifrovanie v poradí príchodu – poradie bzučania rozhoduje */
@@ -2529,13 +2859,14 @@ function startCreateRoom(config, existingRoomId, existingBrokerIdx){
       });
     }).catch(function(){});
   }
-  function connectToBroker(brokerIdx, onReady, onFail){
-    var broker=BROKERS[brokerIdx];
-    var client=mqttClientFactory({
-      url:broker.url, clientId:"ps3h-"+randHex(8),
+  function connectToEndpoint(ep, onReady, onFail){
+    if (S.diag){ S.diag.endpoint=ep; S.diag.attempts++; }
+    var client=transportClientFactory(ep, {
+      clientId:"ps3h-"+randHex(8), channelId:channel.id,
       onMessage:function(topic, payload){
         if (gen===S.gen && S.mqtt===client) onHostMessage(payload);
       },
+      onActivity:function(){ S.lastRxAt=Date.now(); },
       onClose:function(){
         if (gen===S.gen && S.mqtt===client && S.engine) hostConnLost();
       }
@@ -2545,23 +2876,32 @@ function startCreateRoom(config, existingRoomId, existingBrokerIdx){
       return client.subscribe(topics.host, CONNECT.brokerMs);
     }).then(function(){
       if (gen!==S.gen){ client.close(); return; }
-      onReady(client, brokerIdx);
-    }).catch(function(){
+      if (S.diag){ S.diag.connected=true; S.diag.everConnected=true; }
+      onReady(client, ep);
+    }).catch(function(err){
       try{ client.close(); }catch(e){}
       if (gen!==S.gen) return;
       if (S.mqtt===client) S.mqtt=null;
+      if (S.diag) S.diag.lastError=endpointLabel(ep)+": "+(err&&err.message||"chyba");
       onFail();
     });
   }
-  function brokerReady(client, brokerIdx, isReconnect){
-    S.brokerIdx=brokerIdx; S.preferredBroker=brokerIdx;
+  function endpointReady(client, ep, isReconnect){
+    var prevInvite=S.inviteUrl;
+    S.endpoint=ep;
+    S.brokerIdx=(ep.kind==="mqtt"?ep.brokerIdx:null);
+    if (ep.kind==="mqtt") S.preferredBroker=ep.brokerIdx;
     S.creating=false; reconnectAttempt=0; S.reconnecting=false;
-    S.inviteUrl=inviteUrlFor(S.roomId, brokerIdx);
+    S.inviteUrl=inviteUrlFor(S.roomId, S.brokerIdx, ep.kind);
     try{
       sessionStorage.setItem("ps-host-room", S.roomId);
       sessionStorage.setItem("ps-host-config", JSON.stringify(config));
-      sessionStorage.setItem("ps-host-broker", String(brokerIdx));
-      history.replaceState(null,"","#room="+S.roomId+"&b="+brokerIdx);
+      sessionStorage.setItem("ps-host-endpoint", endpointKey(ep));
+      if (S.brokerIdx!=null)
+        sessionStorage.setItem("ps-host-broker", String(S.brokerIdx));
+      history.replaceState(null,"",
+        "#room="+S.roomId+"&p="+PROTOCOL
+        +(ep.kind==="server"?"&t=s":"&t=m&b="+ep.brokerIdx));
     }catch(e){}
     hideBanner();
     requestWakeLock();
@@ -2588,59 +2928,90 @@ function startCreateRoom(config, existingRoomId, existingBrokerIdx){
         return;
       }
       S.myId=S.engine.hostPlayer.id;
+      startPresence();
       renderRoom(true);
     } else {
-      /* Po návrate brokera pošli hosťom čerstvý stav aj info
-         o miestnosti (hosť vo formulári), obrazovku nemen. */
+      /* Po návrate spojenia pošli hosťom čerstvú prítomnosť, info
+         o miestnosti aj stav, obrazovku nemen. */
+      startPresence();
       publishSecure(S.mqtt, channel, topics.all, S.engine.roomInfo());
       publishSecure(S.mqtt, channel, topics.all, S.engine.state());
-      if (S.view==="room") renderRoom(false);
+      if (prevInvite && prevInvite!==S.inviteUrl){
+        /* Failover po zdieľaní: starý odkaz/QR vedie na iný server.
+           Hosť ho síce prehľadá a nájde nás, ale hostiteľ musí
+           jasne vidieť, že má poslať nový odkaz. */
+        S.inviteChanged=true;
+        toast("Spojenie sa presunulo na iný server. Pošli hosťom nový odkaz alebo QR kód z pozvánky.");
+      }
+      if (S.view==="room") renderRoom(true);
     }
   }
-  function tryNextBroker(){
+  function tryNextEndpoint(){
     if (gen!==S.gen) return;
     if (attemptIdx>=order.length){
-      failFinal("Nepodarilo sa pripojiť ani na jeden zo "+BROKERS.length
+      failFinal("Nepodarilo sa pripojiť ani na jeden z "+order.length
         +" serverov miestností, miestnosť preto nevznikla. Skontroluj "
-        +"internetové pripojenie (skús Wi-Fi aj mobilné dáta) a ťukni na Skúsiť znova.");
+        +"internetové pripojenie (skús Wi-Fi aj mobilné dáta) a ťukni na Skúsiť znova. "
+        +diagText());
       return;
     }
-    var brokerIdx=order[attemptIdx++];
-    var broker=BROKERS[brokerIdx];
+    var ep=order[attemptIdx++];
     renderConnecting(existingRoomId?"Obnovujem miestnosť…":"Vytváram miestnosť…",
-      "Pripájam sa na server "+attemptIdx+" zo "+BROKERS.length
-      +" ("+broker.name+"). Zvyčajne to trvá pár sekúnd.", cancel);
+      "Pripájam sa na server "+attemptIdx+" zo "+order.length
+      +" ("+endpointLabel(ep)+"). Zvyčajne to trvá pár sekúnd.", cancel);
     var slowTimer=connectTimer(CONNECT.slowHintMs, function(){
       if (gen===S.gen && S.creating)
         renderConnecting("Vytváram miestnosť…",
-          "Server "+broker.name+" odpovedá pomaly, ešte chvíľu čakám. "
+          "Server "+endpointLabel(ep)+" odpovedá pomaly, ešte chvíľu čakám. "
           +"Ak neodpovie, skúsim ďalší server.", cancel);
     });
-    connectToBroker(brokerIdx, function(client, idx){
+    connectToEndpoint(ep, function(client, e){
       clearTimeout(slowTimer);
-      brokerReady(client, idx, false);
+      endpointReady(client, e, false);
     }, function(){
       clearTimeout(slowTimer);
-      connectTimer(CONNECT.retryDelayMs, tryNextBroker);
+      connectTimer(CONNECT.retryDelayMs, tryNextEndpoint);
     });
   }
   function hostConnLost(){
     if (gen!==S.gen || S.role!=="host" || !S.engine) return;
+    if (S.reconnecting && !S.mqtt) return;
     S.mqtt=null; S.reconnecting=true; S.connStatus="reconnecting";
+    if (S.diag) S.diag.connected=false;
     showBanner("Pripojenie sa obnovuje… hra pokračuje, noví hostia sa zatiaľ nemusia pripojiť.");
     scheduleReconnect();
   }
+  S.hostReconnect=function(){
+    if (gen!==S.gen || S.role!=="host" || !S.engine) return;
+    if (S.mqtt && S.mqtt.isOpen() && Date.now()-S.lastRxAt<=40000) return;
+    if (S.mqtt){ var dead=S.mqtt; S.mqtt=null; try{ dead.close(); }catch(e){} }
+    S.reconnecting=false;
+    hostConnLost();
+  };
+  S.hostKick=function(){
+    /* návrat siete / obrazovky: nečakaj na backoff */
+    if (gen!==S.gen) return;
+    if (reconnectTimerId && !S.mqtt){
+      clearTimeout(reconnectTimerId); reconnectTimerId=null;
+      reconnectAttempt=Math.max(0,reconnectAttempt-1);
+      scheduleReconnect();
+    } else if (S.hostReconnect) S.hostReconnect();
+  };
   function scheduleReconnect(){
     if (gen!==S.gen) return;
     reconnectAttempt++;
-    /* 2 pokusy na ten istý broker, potom ďalšie v poradí */
-    var idx = reconnectAttempt<=2 ? S.brokerIdx
-      : order[(order.indexOf(S.brokerIdx)+reconnectAttempt-2)%order.length];
+    /* 2 pokusy na ten istý endpoint, potom ďalšie v poradí */
+    var curKey=endpointKey(S.endpoint);
+    var curIdx=0;
+    order.forEach(function(ep,i){ if (endpointKey(ep)===curKey) curIdx=i; });
+    var ep = reconnectAttempt<=2 ? order[curIdx]
+      : order[(curIdx+reconnectAttempt-2)%order.length];
     var delay=Math.min(6000, CONNECT.retryDelayMs*Math.pow(2, Math.min(3,reconnectAttempt-1)));
-    connectTimer(delay, function(){
+    reconnectTimerId=connectTimer(delay, function(){
+      reconnectTimerId=null;
       if (gen!==S.gen || S.mqtt) return;
-      connectToBroker(idx, function(client, bIdx){
-        brokerReady(client, bIdx, true);
+      connectToEndpoint(ep, function(client, e){
+        endpointReady(client, e, true);
         toast("Pripojenie obnovené.");
       }, function(){
         if (gen===S.gen) scheduleReconnect();
@@ -2652,30 +3023,37 @@ function startCreateRoom(config, existingRoomId, existingBrokerIdx){
   deriveRoomChannel(S.roomId).then(function(ch){
     if (gen!==S.gen) return;
     channel=ch; topics=ch.topics; S.channel=ch;
-    tryNextBroker();
+    tryNextEndpoint();
   }).catch(function(){
     failFinal("Tento prehliadač nepodporuje šifrované spojenie miestnosti. Otvor hru v aktuálnom Chrome, Safari alebo Edge a ťukni na Skúsiť znova.");
   });
   return true;
 }
-function createRoom(config, existingRoomId, existingBrokerIdx){
-  return startCreateRoom(config, existingRoomId, existingBrokerIdx);
+function createRoom(config, existingRoomId, existingHint){
+  return startCreateRoom(config, existingRoomId, existingHint);
 }
 
 /* ---------- hosť: pripojenie cez odkaz ---------- */
-/* Začína brokerom z odkazu (&b=N), ak tam hostiteľ neodpovie
-   alebo broker zlyhá, cykluje ostatné. Viditeľné kroky, limit
-   na broker, na odpoveď hostiteľa aj na celé prvé pripojenie,
-   zrušenie a na konci slovenská chyba so Skúsiť znova.
-   Výpadok počas hry: hra zostáva na obrazovke, len banner,
-   znovupripojenie s tým istým tokenom (meno aj skóre zostanú). */
-function joinRoom(roomId, brokerIdx){
+/* Začína endpointom z pozvánky (&t=s vlastný server, &t=m&b=N
+   broker), ak tam hostiteľ neodpovie alebo endpoint zlyhá,
+   prehľadá ostatné – nájde hostiteľa aj po jeho failoveri.
+   Spoľahlivosť: hello sa opakuje, kým nepríde info o miestnosti,
+   join sa opakuje, kým nepríde ack s celým stavom (hostiteľ join
+   spracúva idempotentne podľa tokenu, duplicitný hráč nevznikne).
+   Prítomnosť hostiteľa (retained heartbeat) a pong rozlišujú
+   „miestnosť neexistuje“ od „server nedostupný“ a „hostiteľ
+   neodpovedá“. Každá chyba je konkrétna, s ďalším krokom a
+   diagnostikou na screenshot. Výpadok počas hry: hra zostáva na
+   obrazovke, len banner, znovupripojenie s tým istým tokenom. */
+function joinRoom(roomId, hint){
   if (S.joining && S.roomId===roomId && !S.joined && !S.state) return;
   S.joining=true;
   var gen=++S.gen;
   S.role="guest"; S.roomId=roomId; S.joined=false; S.options=null; S.state=null;
   S.roomInfo=null; S.joinError=null; S.reconnecting=false; S.reconnectAttempt=0;
-  S.joinSending=false; S.autoJoinPending=false;
+  S.joinSending=false; S.autoJoinPending=false; S.pendingState=null;
+  S.hostSeenHere=false; S.endpoint=null; S.joinName=null;
+  resetDiag("guest");
   S.renderSig=null; S.joinDeadlineAt=Date.now()+CONNECT.joinTotalMs;
   var token=null, savedName="";
   try{
@@ -2685,7 +3063,10 @@ function joinRoom(roomId, brokerIdx){
   }catch(e){ token=randHex(16); }
   S.token=token; S.savedName=savedName;
   var channel=null, topics=null, recvQueue=Promise.resolve();
-  var order=brokerOrder(brokerIdx!=null?brokerIdx:S.preferredBroker);
+  var firstEp = (hint && typeof hint==="object") ? hint
+    : (typeof hint==="string" ? endpointFromKey(hint)
+    : (typeof hint==="number" ? { kind:"mqtt", brokerIdx:hint } : null));
+  var order=endpointOrder(firstEp);
   var orderPos=0, hostWaitTimer=null;
 
   S.guestCancel=function(){
@@ -2694,86 +3075,135 @@ function joinRoom(roomId, brokerIdx){
     goHome();
   };
   function alive(client){ return gen===S.gen && S.mqtt===client && S.role==="guest"; }
-  function armHostWait(){
+  function searching(){
+    return !S.joined && !S.state && !S.roomInfo;
+  }
+  function deadlinePassed(){
+    return searching() && !S.diag.hostSeen && !S.diag.presenceSeen &&
+      Date.now()>=S.joinDeadlineAt;
+  }
+  function specificFailText(){
+    var d=S.diag;
+    if (d.roomClosed)
+      return "Hostiteľ túto miestnosť zavrel. Požiadaj ho o nový odkaz alebo QR kód na novú miestnosť.";
+    if (d.versionError)
+      return "Verzia hry na tejto stránke nesedí s verziou miestnosti. Obnov stránku (zatvor tab a otvor odkaz znova), prípadne požiadaj hostiteľa o najnovší odkaz.";
+    if (!d.everConnected)
+      return "Nepodarilo sa pripojiť ani na jeden server miestností. Skontroluj internetové pripojenie (skús Wi-Fi aj mobilné dáta), vypni prípadné VPN a ťukni na Skúsiť znova.";
+    if (!d.hostSeen && !d.presenceSeen)
+      return "Miestnosť sa na žiadnom serveri nenašla. Hostiteľ ju možno zavrel, jeho telefón je offline alebo odkaz už neplatí. Požiadaj hostiteľa, nech miestnosť vytvorí znova a pošle ti nový odkaz alebo QR kód.";
+    if (d.joinSent && !d.ackSeen)
+      return "Hostiteľ miestnosť má, ale vstup nepotvrdil. Jeho telefón môže byť zamknutý alebo hra v pozadí. Požiadaj hostiteľa, nech hru otvorí na obrazovke, a ťukni na Skúsiť znova.";
+    return "Hostiteľ neodpovedá. Požiadaj ho, nech skontroluje, že má miestnosť otvorenú na obrazovke, a ťukni na Skúsiť znova, prípadne si vyžiadaj nový odkaz.";
+  }
+  function armHostWait(epIndex){
     clearTimeout(hostWaitTimer);
     hostWaitTimer=setTimeout(function(){
       if (gen!==S.gen || !S.mqtt) return;
-      /* Broker beží, ale hostiteľ tu neodpovedá – možno je
-         miestnosť na inom serveri, alebo hostiteľ zavrel hru. */
+      if (S.joined || S.state || S.roomInfo) return;
+      if (S.hostSeenHere){
+        /* Hostiteľ na tomto endpointe žije (pong/prítomnosť), len
+           info o miestnosti zatiaľ nedorazilo – hello sa opakuje,
+           neodchádzame na iný server. Mŕtve spojenie odhalí ping
+           watchdog podľa posledného pongu. */
+        armHostWait(epIndex);
+        return;
+      }
+      /* Broker/server beží, ale hostiteľ tu nie je – možno je
+         miestnosť na inom endpointe po failoveri. */
       connLost();
     }, CONNECT.guestHostWaitMs);
   }
+  function startHelloRepeat(){
+    clearInterval(S.helloTimer);
+    var sendHello=function(){
+      if (gen!==S.gen || S.roomInfo || S.joined || S.state) {
+        clearInterval(S.helloTimer); return;
+      }
+      sendGuest({ type:"hello" });
+    };
+    sendHello();
+    S.helloTimer=setInterval(sendHello, CONNECT.helloRepeatMs);
+  }
   function attempt(){
     if (gen!==S.gen) return;
-    if (!S.joined && !S.state && !S.roomInfo && Date.now()>=S.joinDeadlineAt){
-      failJoin("Miestnosť sa nepodarilo nájsť ani na jednom serveri. "
-        +"Hostiteľ možno zavrel hru, alebo odkaz už neplatí. Požiadaj "
-        +"hostiteľa o nový odkaz alebo QR kód, prípadne ťukni na Skúsiť znova.");
-      return;
-    }
-    var bIdx=order[orderPos%order.length];
-    var stepNo=(orderPos%order.length)+1;
+    if (deadlinePassed()){ failJoin(specificFailText()); return; }
+    var epIndex=orderPos%order.length;
+    var ep=order[epIndex];
     orderPos++;
-    var broker=BROKERS[bIdx];
-    if (!S.state && !S.joined && !S.roomInfo)
+    S.endpoint=ep;
+    S.brokerIdx=(ep.kind==="mqtt"?ep.brokerIdx:null);
+    S.hostSeenHere=false;
+    if (S.diag){ S.diag.endpoint=ep; S.diag.attempts++; S.diag.connected=false; }
+    if (searching())
       renderConnecting("Pripájam sa do miestnosti…",
-        "Skúšam server "+stepNo+" zo "+BROKERS.length+" ("+broker.name
+        "Skúšam server "+(epIndex+1)+" zo "+order.length+" ("+endpointLabel(ep)
         +"), potom nájdem miestnosť hostiteľa.", S.guestCancel);
-    var client=mqttClientFactory({
-      url:broker.url, clientId:"ps3g-"+randHex(8),
+    var client=transportClientFactory(ep, {
+      clientId:"ps3g-"+randHex(8), channelId:channel.id,
       onMessage:function(topic, payload){
         if (!alive(client)) return;
-        S.lastPongAt=Date.now();
-        clearTimeout(hostWaitTimer); hostWaitTimer=null;
+        S.lastRxAt=Date.now();
         recvQueue=recvQueue.then(function(){ return channel.decode(payload); })
         .then(function(msg){
-          if (alive(client) && msg) onGuestMessage(msg);
+          if (alive(client) && msg) onGuestMessage(msg, epIndex);
         }).catch(function(){});
       },
+      onActivity:function(){ S.lastRxAt=Date.now(); },
       onClose:function(){ if (alive(client)) connLost(); }
     });
-    S.mqtt=client; S.brokerIdx=bIdx;
+    S.mqtt=client;
     client.connect(CONNECT.brokerMs).then(function(){
       return client.subscribe(topics.all, CONNECT.brokerMs);
+    }).then(function(){
+      return client.subscribe(topics.presence, CONNECT.brokerMs);
     }).then(function(){
       return client.subscribe(topics.guest(S.token), CONNECT.brokerMs);
     }).then(function(){
       if (!alive(client)) return;
-      S.preferredBroker=bIdx;
-      sendGuest({ type:"hello" });
+      if (S.diag){ S.diag.connected=true; S.diag.everConnected=true; }
+      if (ep.kind==="mqtt") S.preferredBroker=ep.brokerIdx;
+      startHelloRepeat();
       var autoName="";
       try{ autoName=sessionStorage.getItem("ps-name-"+roomId)||""; }catch(e){}
+      /* aj pri znovupripojení po výpadku (joined zostáva true):
+         hostiteľ musí o návrate vedieť a ack to potvrdí */
       if (autoName){
         var team=0;
         try{ team=+(sessionStorage.getItem("ps-team-"+roomId)||0); }catch(e){}
         S.autoJoinPending=true;
-        sendGuest({ type:"join", name:autoName, team:team });
-        if (!S.state && !S.joined)
+        startJoinRepeat(autoName, team);
+        if (!S.state)
           renderConnecting("Pripájam ťa späť do miestnosti…",
             "Čakám na potvrdenie od hostiteľa.", S.guestCancel);
-        else if (S.state) showBanner("Pripojenie sa obnovuje…");
-      } else if (!S.state && !S.joined && !S.roomInfo) {
+        else showBanner("Pripojenie sa obnovuje…");
+      } else if (S.joinSending && S.joinName && !S.joined){
+        startJoinRepeat(S.joinName, S.joinTeam);
+      } else if (searching()) {
         renderConnecting("Čakám na odpoveď hostiteľa…",
-          "Server "+broker.name+" odpovedal, hľadám miestnosť hostiteľa.", S.guestCancel);
+          "Server "+endpointLabel(ep)+" odpovedal, hľadám miestnosť hostiteľa.", S.guestCancel);
       }
       startPing();
-      armHostWait();
-    }).catch(function(){
+      armHostWait(epIndex);
+    }).catch(function(err){
       try{ client.close(); }catch(e){}
+      if (S.diag) S.diag.lastError=endpointLabel(ep)+": "+(err&&err.message||"chyba");
       if (alive(client)) connLost();
     });
   }
   function connLost(){
     if (gen!==S.gen || S.role!=="guest") return;
+    /* po výpadku skúšaj najprv endpoint, kde hostiteľ naozaj bol */
+    if (typeof S._guestOrderPosHint==="number"){
+      orderPos=S._guestOrderPosHint;
+      S._guestOrderPosHint=null;
+    }
     clearInterval(S.pingTimer);
+    clearInterval(S.helloTimer);
     clearTimeout(hostWaitTimer); hostWaitTimer=null;
     if (S.mqtt){ var c=S.mqtt; S.mqtt=null; try{ c.close(); }catch(e){} }
-    if (!S.joined && !S.state && !S.roomInfo && Date.now()>=S.joinDeadlineAt){
-      failJoin("Miestnosť sa nepodarilo nájsť ani na jednom serveri. "
-        +"Hostiteľ možno zavrel hru, alebo odkaz už neplatí. Požiadaj "
-        +"hostiteľa o nový odkaz alebo QR kód, prípadne ťukni na Skúsiť znova.");
-      return;
-    }
+    if (S.diag) S.diag.connected=false;
+    if (deadlinePassed()){ failJoin(specificFailText()); return; }
     S.reconnecting=true; S.connStatus="reconnecting";
     if (S.state){
       showBanner("Pripojenie sa obnovuje…");
@@ -2795,6 +3225,15 @@ function joinRoom(roomId, brokerIdx){
     S.reconnectTimer=setTimeout(attempt, delay);
   }
   S.guestReconnect=function(){ if (gen===S.gen) connLost(); };
+  S.guestKick=function(){
+    /* návrat siete / obrazovky: nečakaj na backoff */
+    if (gen!==S.gen) return;
+    if (S.reconnectTimer && !S.mqtt){
+      clearTimeout(S.reconnectTimer); S.reconnectTimer=null;
+      attempt();
+    } else if ((S.joined||S.roomInfo) &&
+               Date.now()-S.lastPongAt>12000) connLost();
+  };
   renderConnecting("Pripájam sa do miestnosti…",
     "Pripravujem šifrované spojenie…", S.guestCancel);
   deriveRoomChannel(roomId).then(function(ch){
@@ -2806,20 +3245,21 @@ function joinRoom(roomId, brokerIdx){
     failJoin("Tento prehliadač nepodporuje šifrované spojenie miestnosti. Otvor odkaz v aktuálnom Chrome, Safari alebo Edge.");
   });
 }
-function failJoin(text){
+function failJoin(text, kind){
   S.joining=false; S.reconnecting=false; S.joinSending=false;
   S.autoJoinPending=false;
   clearTimeout(S.reconnectTimer); S.reconnectTimer=null;
-  clearInterval(S.pingTimer);
+  clearInterval(S.pingTimer); clearInterval(S.helloTimer);
+  clearInterval(S.joinRepeatTimer); clearTimeout(S.joinAckTimer);
   if (S.mqtt){ try{ S.mqtt.close(); }catch(e){} S.mqtt=null; }
-  renderJoinError(text);
+  renderJoinError(text, kind);
 }
 function startPing(){
   clearInterval(S.pingTimer);
   S.lastPongAt=Date.now();
   var sendPing=function(){
     sendGuest({ type:"ping", t0:Date.now() });
-    if ((S.joined||S.roomInfo) && !S.reconnecting &&
+    if ((S.joined||S.roomInfo||S.hostSeenHere) && !S.reconnecting &&
         Date.now()-S.lastPongAt>12000 && S.guestReconnect)
       S.guestReconnect();
   };
@@ -2827,59 +3267,143 @@ function startPing(){
   S.pingTimer=setInterval(sendPing, 3000);
 }
 function sendGuest(msg){
+  if (S.diag){
+    if (msg.type==="hello") S.diag.helloSent++;
+    if (msg.type==="join") S.diag.joinSent++;
+  }
   if (S.mqtt && S.channel)
-    publishSecure(S.mqtt, S.channel, S.channel.topics.host,
-      { t:S.token, m:msg });
+    return publishSecure(S.mqtt, S.channel, S.channel.topics.host,
+      { t:S.token, m:Object.assign({ proto:PROTOCOL }, msg) });
+  return Promise.resolve(false);
 }
-function startJoinAckTimer(){
+/* Join sa opakuje, kým nepríde ack. Stratený join aj stratený ack
+   sa tak sami opravia; hostiteľ opakovaný join spracuje
+   idempotentne. Až po celkovom limite príde konkrétna chyba. */
+function startJoinRepeat(name, team){
+  S.joinName=name; S.joinTeam=team;
+  S._joinAckPending=true;
+  clearInterval(S.joinRepeatTimer);
   clearTimeout(S.joinAckTimer);
+  var sendJoin=function(){
+    if (S.role!=="guest" || !S._joinAckPending) {
+      clearInterval(S.joinRepeatTimer); return;
+    }
+    sendGuest({ type:"join", name:name, team:team });
+  };
+  sendJoin();
+  S.joinRepeatTimer=setInterval(sendJoin, CONNECT.joinRepeatMs);
   S.joinAckTimer=connectTimer(CONNECT.joinAckMs, function(){
-    if (S.role!=="guest" || S.joined || S.state) return;
+    if (S.role!=="guest" || !S._joinAckPending) return;
+    S._joinAckPending=false;
+    clearInterval(S.joinRepeatTimer);
+    var wasAuto=S.autoJoinPending;
     S.joinSending=false; S.autoJoinPending=false;
-    if (!S.mqtt || !S.mqtt.isOpen()){
+    var text="Hostiteľ vstup nepotvrdil ani po opakovaných pokusoch. "
+      +"Jeho telefón môže byť zamknutý, hra v pozadí alebo spojenie "
+      +"sa stratilo. Požiadaj hostiteľa, nech hru otvorí na obrazovke, "
+      +"a ťukni na Pripojiť sa znova.";
+    if (S.diag) S.diag.lastError="ack nedorazil";
+    if (S.joined && S.state){
+      /* znovupripojenie do bežiacej hry: hra zostáva, len banner */
+      showBanner("Pripojenie sa obnovuje… hostiteľ zatiaľ neodpovedá.");
       if (S.guestReconnect) S.guestReconnect();
     }
-    S.joinError="Hostiteľ neodpovedal do "+Math.round(CONNECT.joinAckMs/1000)
-      +" sekúnd. Skontroluj pripojenie a ťukni na Pripojiť sa znova.";
-    if (S.roomInfo) renderJoinForm();
-    else failJoin(S.joinError+" Prípadne požiadaj hostiteľa o nový odkaz alebo QR kód.");
+    else if (!wasAuto && S.roomInfo){ S.joinError=text; renderJoinForm(); }
+    else failJoin(text+" Prípadne požiadaj hostiteľa o nový odkaz alebo QR kód.");
   });
 }
-function onGuestMessage(msg){
+function stopJoinRepeat(){
+  S._joinAckPending=false;
+  clearInterval(S.joinRepeatTimer);
+  clearTimeout(S.joinAckTimer);
+}
+function onGuestMessage(msg, epIndex){
   if (!msg || !msg.type) return;
-  if (msg.type==="roomInfo"){
+  var d=S.diag;
+  function hostContact(){
+    S.hostSeenHere=true;
+    if (d) d.hostSeen=true;
+    /* po výpadku skúšaj najprv endpoint, kde hostiteľ naozaj je */
+    if (typeof epIndex==="number") S._guestOrderPosHint=epIndex;
+  }
+  if (msg.type==="presence"){
+    if (msg.closed){
+      if (d) d.roomClosed=true;
+      if (!S.joined) failJoin(
+        "Hostiteľ túto miestnosť zavrel. Požiadaj ho o nový odkaz alebo QR kód na novú miestnosť.");
+      else renderRoomClosed("Hostiteľ zavrel miestnosť.");
+      return;
+    }
+    if (msg.ts && Date.now()-msg.ts<=CONNECT.presenceFreshMs){
+      if (d) d.presenceSeen=true;
+      hostContact();
+      if (!S.joined && !S.roomInfo && !S.autoJoinPending && !S.joinSending)
+        renderConnecting("Miestnosť nájdená…",
+          "Hostiteľ "+(msg.hostName||"")+" je online, čakám na info o miestnosti.",
+          S.guestCancel);
+    }
+    /* stará retained prítomnosť = hostiteľ tu už nie je, ignoruj */
+  }
+  else if (msg.type==="versionError"){
+    if (d) d.versionError=true;
+    failJoin(msg.text||"Verzia hry nesedí. Obnov stránku a otvor odkaz znova.", "version");
+  }
+  else if (msg.type==="roomInfo"){
+    if (typeof msg.proto==="number" && msg.proto>PROTOCOL){
+      if (d) d.versionError=true;
+      failJoin("Miestnosť beží na novšej verzii hry než táto stránka. "
+        +"Obnov stránku – zatvor tab a otvor odkaz od hostiteľa znova.", "version");
+      return;
+    }
+    hostContact();
+    if (d) d.roomInfoSeen=true;
     S.roomInfo=msg;
+    clearInterval(S.helloTimer);
     if (!S.joined && !S.autoJoinPending && !S.joinSending){
       hideBanner(); renderJoinForm();
-    } else if (S.autoJoinPending && !S.joined) startJoinAckTimer();
+    }
   }
   else if (msg.type==="joined"){
+    hostContact();
+    if (d){ d.ackSeen=true; d.roomInfoSeen=true; }
     S.myId=msg.playerId; S.joined=true; S.joining=false;
     S.joinSending=false; S.autoJoinPending=false;
-    clearTimeout(S.joinAckTimer);
+    stopJoinRepeat(); clearInterval(S.helloTimer);
+    if (msg.roomInfo) S.roomInfo=msg.roomInfo;
     S.reconnecting=false; S.reconnectAttempt=0; hideBanner();
     clearTimeout(S.reconnectTimer); S.reconnectTimer=null;
     requestWakeLock();
-    /* Stav mohol prísť skôr než joined (iná téma) – prekresli,
-       aby obrazovka vedela, ktorý hráč som. */
-    if (S.state) renderRoom(true);
+    /* Ack nesie celý stav; stav mohol prísť aj skôr (iná téma). */
+    var st=msg.state||S.pendingState;
+    S.pendingState=null;
+    if (st) onState(st);
+    else if (S.state) renderRoom(true);
   }
   else if (msg.type==="joinError"){
+    hostContact();
     S.joined=false; S.joinError=msg.text; S.reconnecting=false; hideBanner();
     S.joinSending=false; S.autoJoinPending=false;
-    clearTimeout(S.joinAckTimer);
+    stopJoinRepeat();
+    if (msg.code==="version" && d) d.versionError=true;
     try{ sessionStorage.removeItem("ps-name-"+S.roomId); }catch(e){}
-    if (S.roomInfo) renderJoinForm(); else renderJoinError(msg.text);
+    if (S.roomInfo) renderJoinForm(); else renderJoinError(msg.text, msg.code);
   }
-  else if (msg.type==="welcome"){ /* stav príde hneď po ňom */ }
+  else if (msg.type==="welcome"){ hostContact(); /* stav príde hneď po ňom */ }
   else if (msg.type==="song"){ audio.preload(msg.key, msg.url); }
   else if (msg.type==="options"){ S.options=msg; S.answering=false; renderRoom(true); }
   else if (msg.type==="state"){
+    hostContact();
+    if (d) d.roomInfoSeen=true;
     /* Broadcast stavu chytí aj hosť, ktorý ešte len zadáva meno –
-       ten zostáva vo formulári, do hry ho pustí až joined. */
-    if (!S.joined && !S.autoJoinPending && !S.joinSending) return;
+       ten zostáva vo formulári, do hry ho pustí až joined ack.
+       Ak ack medzitým stratil, join opakovanie ho prinesie aj
+       s týmto stavom; dovtedy si stav len odložíme. */
+    if (!S.joined){
+      if (S.autoJoinPending || S.joinSending) S.pendingState=msg;
+      return;
+    }
     S.joining=false; S.joinSending=false; S.autoJoinPending=false;
-    clearTimeout(S.joinAckTimer);
+    stopJoinRepeat();
     S.reconnecting=false; S.reconnectAttempt=0; hideBanner();
     clearTimeout(S.reconnectTimer); S.reconnectTimer=null;
     onState(msg);
@@ -2887,6 +3411,7 @@ function onGuestMessage(msg){
   else if (msg.type==="kicked"){
     S.joined=false; S.reconnecting=false; hideBanner();
     clearInterval(S.pingTimer); clearTimeout(S.reconnectTimer);
+    stopJoinRepeat();
     if (S.mqtt){ try{ S.mqtt.close(); }catch(e){} S.mqtt=null; }
     audio.stop();
     renderRoomClosed(msg.text||"Hostiteľ ťa vyhodil z miestnosti.");
@@ -2894,14 +3419,17 @@ function onGuestMessage(msg){
   else if (msg.type==="notice"){ toast(msg.text); }
   else if (msg.type==="answerWrong"){ handleGameEvent(msg); }
   else if (msg.type==="pong"){
+    hostContact();
     var nowMs=Date.now(), rtt=nowMs-msg.t0;
     var est=msg.hostNowMs + rtt/2 - nowMs;
     S.offsetMs = S.offsetMs===0 ? est : Math.round(S.offsetMs*0.7 + est*0.3);
     S.lastPongAt=nowMs;
   }
   else if (msg.type==="roomClosed"){
+    if (d) d.roomClosed=true;
     S.joined=false; S.reconnecting=false; hideBanner();
     clearInterval(S.pingTimer); clearTimeout(S.reconnectTimer);
+    stopJoinRepeat();
     if (S.mqtt){ try{ S.mqtt.close(); }catch(e){} S.mqtt=null; }
     renderRoomClosed(msg.text);
   }
@@ -2951,6 +3479,8 @@ function renderConnecting(text, detail, onCancel){
     titleEl.textContent=text;
     var detailEl=$("#connect-detail");
     if (detailEl) detailEl.textContent=detail||"";
+    var diagEl=$("#diag-line");
+    if (diagEl) diagEl.textContent=diagText();
     var cancelEl=$("#connect-cancel");
     if (cancelEl) cancelEl.classList.toggle("hidden", !S.connectCancel);
     S.connectingText=text;
@@ -2961,21 +3491,38 @@ function renderConnecting(text, detail, onCancel){
     +'<div class="card" style="text-align:center"><div class="spinner"></div>'
     +'<p id="connect-title" style="font-weight:800;font-size:1.1rem;margin-bottom:6px">'+esc(text)+'</p>'
     +'<p id="connect-detail" class="muted" style="margin-top:0">'+esc(detail||"")+'</p>'
+    +diagHtml()
     +'<button class="btn btn-ghost'+(S.connectCancel?"":" hidden")+'" id="connect-cancel">Zrušiť</button>'
     +'</div>';
   $("#connect-cancel").addEventListener("click", function(){
     if (S.connectCancel) S.connectCancel();
   });
 }
-function renderJoinError(text){
+function renderJoinError(text, kind){
   S.view="error"; S.connectingText=null; S.renderSig=null; hideBanner();
   app.innerHTML='<h1>3 sekundy <span class="accent">slávy</span></h1>'
     +'<div class="err">'+esc(text)+'</div>'
+    +diagHtml()
+    +(kind==="version"
+      ? '<button class="btn btn-green" id="reload-btn">Obnoviť stránku na najnovšiu verziu</button><div style="height:10px"></div>'
+      : '')
     +'<button class="btn btn-green" id="retry-btn">Skúsiť znova</button>'
     +'<div style="height:10px"></div>'
     +'<button class="btn btn-ghost" id="home-btn">Vytvoriť vlastnú miestnosť</button>';
-  $("#retry-btn").addEventListener("click", function(){ joinRoom(S.roomId, S.brokerIdx); });
+  var reloadBtn=$("#reload-btn");
+  if (reloadBtn) reloadBtn.addEventListener("click", function(){
+    reloadFreshPage();
+  });
+  $("#retry-btn").addEventListener("click", function(){
+    joinRoom(S.roomId, S.endpoint);
+  });
   $("#home-btn").addEventListener("click", goHome);
+}
+/* Vynútené načítanie aktuálnej stránky (obíde cache) so zachovaním
+   odkazu na miestnosť. */
+function reloadFreshPage(){
+  var base=location.href.split("#")[0].split("?")[0];
+  location.href=base+"?v=8&cb="+Date.now()+location.hash;
 }
 function renderReconnecting(){
   if (S.state){ showBanner("Pripojenie sa obnovuje…"); S.view="room"; return; }
@@ -3060,10 +3607,9 @@ function renderJoinForm(){
     S.joinError=null; S.joinSending=true; S.savedName=name;
     var joinBtn=$("#join-btn");
     if (joinBtn){ joinBtn.disabled=true; joinBtn.textContent="Pripájam…"; }
-    sendGuest({ type:"join", name:name, team:team });
     renderConnecting("Pripájam ťa do miestnosti…",
       "Čakám na potvrdenie od hostiteľa.", S.guestCancel);
-    startJoinAckTimer();
+    startJoinRepeat(name, team);
   });
 }
 </script>
@@ -3094,7 +3640,13 @@ function playersHtml(st, showScore){
 }
 function inviteHtml(){
   return '<div class="card" id="invite-card"><h2>Pozvi hostí</h2>'
+    +(S.inviteChanged
+      ? '<div class="warn" id="invite-changed"><strong>Spojenie sa presunulo na iný server.</strong><br>'
+        +'Starý odkaz a QR kód už nemusia fungovať – pošli hosťom tento nový odkaz alebo im ukáž nový QR kód.</div>'
+      : '')
     +'<p class="muted" style="margin-top:0">Hosť naskenuje QR kód alebo otvorí odkaz v prehliadači telefónu, zadá meno a je v miestnosti. Žiadny účet ani kód miestnosti.</p>'
+    +'<p class="muted small">Server miestnosti: '+esc(endpointLabel(S.endpoint))
+    +' · '+GAME_VERSION+'</p>'
     +'<div class="qr-wrap" id="qr-wrap"></div>'
     +'<div class="invite-link">'+esc(S.inviteUrl)+'</div>'
     +'<div class="btn-row"><button class="btn btn-green" id="copy-btn">Kopírovať pozvánku</button>'
@@ -3135,7 +3687,8 @@ function roomRenderSig(st){
     if (k!=="hostNowMs" && k!=="answerMsLeft") copy[k]=st[k];
   });
   return JSON.stringify([copy, S.options, S.myId, S.role,
-    audio.isMuted(), S.vibrateOn, S.showInvite, S.startArmed, S.answering, S.inviteUrl]);
+    audio.isMuted(), S.vibrateOn, S.showInvite, S.startArmed, S.answering,
+    S.inviteUrl, S.inviteChanged, endpointKey(S.endpoint)]);
 }
 function renderRoom(force){
   var st=S.state; if(!st) return;
@@ -3351,12 +3904,14 @@ function bindRoomButtons(){
   });
   on("#copy-btn", function(){
     var text="Pridaj sa do hry 3 sekundy slávy – otvor odkaz, zadaj meno a hráš: "+S.inviteUrl;
-    var done=function(){ toast("Pozvánka skopírovaná. Pošli ju hosťom."); };
+    S.inviteShared=true; S.inviteChanged=false;
+    var done=function(){ toast("Pozvánka skopírovaná. Pošli ju hosťom."); renderRoom(); };
     if (navigator.clipboard && navigator.clipboard.writeText)
       navigator.clipboard.writeText(text).then(done, function(){ fallbackCopy(text); done(); });
     else { fallbackCopy(text); done(); }
   });
   on("#share-btn", function(){
+    S.inviteShared=true; S.inviteChanged=false; renderRoom();
     navigator.share({ title:"3 sekundy slávy – párty",
       text:"Pridaj sa do hry 3 sekundy slávy – otvor odkaz, zadaj meno a hráš:",
       url:S.inviteUrl }).catch(function(){});
@@ -3473,11 +4028,15 @@ function startTick(){
 function stopSession(){
   ++S.gen; /* udalosti zo starej relácie už nesmú nič prepísať */
   clearInterval(S.pingTimer); clearInterval(S.tickTimer);
+  clearInterval(S.presenceTimer); clearInterval(S.watchdogTimer);
+  clearInterval(S.helloTimer); clearInterval(S.joinRepeatTimer);
   clearTimeout(S.reconnectTimer); S.reconnectTimer=null;
   clearConnectTimers();
   S.creating=false; S.joining=false; S.joinSending=false;
   S.autoJoinPending=false; S.connectCancel=null; S.guestCancel=null;
-  S.guestReconnect=null;
+  S.guestReconnect=null; S.guestKick=null;
+  S.hostReconnect=null; S.hostKick=null; S.publishPresenceClosed=null;
+  S.pendingState=null; S.hostSeenHere=false; S._guestOrderPosHint=null;
   Object.keys(S.pendingDisconnect).forEach(function(t){
     clearTimeout(S.pendingDisconnect[t]);
   });
@@ -3506,12 +4065,22 @@ function goHome(){
 document.addEventListener("visibilitychange", function(){
   if (document.visibilityState!=="visible") return;
   /* Návrat na obrazovku nikdy neprepína pohľad, len skontroluje
-     spojenie a prípadne spustí znovupripojenie pod bannerom. */
-  if (S.role==="guest" && S.joined && !S.reconnecting &&
-      Date.now()-S.lastPongAt>12000 && S.guestReconnect)
-    S.guestReconnect();
+     spojenie a prípadne spustí znovupripojenie pod bannerom.
+     Platí aj pre hosťa, ktorý sa ešte len pripája, a hostiteľa
+     po zamknutej obrazovke. */
+  if (S.role==="guest" && S.guestKick) S.guestKick();
+  if (S.role==="host" && S.hostKick) S.hostKick();
   if ((S.role==="host" && S.engine) || (S.role==="guest" && S.joined))
     requestWakeLock();
+});
+/* Prepnutie siete (Wi-Fi <-> mobilné dáta): po návrate internetu
+   sa znovupripojenie spustí hneď, nie až po backoffe/watchdogu. */
+window.addEventListener("online", function(){
+  if (S.role==="guest" && S.guestKick) S.guestKick();
+  if (S.role==="host" && S.hostKick) S.hostKick();
+});
+window.addEventListener("offline", function(){
+  if (S.role) showBanner("Bez internetu… hra čaká na návrat pripojenia.");
 });
 </script>
 <script>
@@ -3521,7 +4090,10 @@ document.addEventListener("visibilitychange", function(){
    brokery pre failover, výpadok a znovupripojenie. */
 function runSelftest(){
   var results=[];
-  function check(name, cond){ results.push({ name:name, pass:!!cond }); }
+  function check(name, cond){
+    results.push({ name:name, pass:!!cond });
+    if (window.console) console.log("[selftest]", cond?"ok":"FAIL", name);
+  }
   function waitFor(fn, timeoutMs){
     return new Promise(function(resolve,reject){
       var t0=Date.now();
@@ -3582,12 +4154,22 @@ function runSelftest(){
   check("body: 1000 do 3 s", pointsForTime(2000)===1000 && pointsForTime(3000)===1000);
   check("body: −30/s po 3 s", pointsForTime(13000)===700);
   check("body: minimum 100", pointsForTime(60000)===100);
-  check("odkaz pre hostí nesie #room aj broker",
-    /#room=ps3-test&b=1$/.test(inviteUrlFor("ps3-test",1)));
-  check("4 verejné MQTT brokery bez účtu", BROKERS.length===4 &&
+  check("odkaz pre hostí nesie cache-bust, protokol aj broker",
+    /\?v=8#room=ps3-test&p=2&t=m&b=1$/.test(inviteUrlFor("ps3-test",1,"mqtt")));
+  check("odkaz na vlastný server nesie &t=s",
+    /\?v=8#room=ps3-test&p=2&t=s$/.test(inviteUrlFor("ps3-test",null,"server")));
+  check("4 verejné MQTT brokery bez účtu (len záloha)", BROKERS.length===4 &&
     BROKERS.every(function(b){ return b.url.indexOf("wss://")===0; }));
   check("poradie brokerov začína zvoleným",
     brokerOrder(2).join(",")==="2,0,1,3" && brokerOrder(null).join(",")==="0,1,2,3");
+  check("poradie endpointov: pozvánka prvá, potom server a brokery",
+    endpointKey(endpointOrder({ kind:"mqtt", brokerIdx:2 })[0])==="m2" &&
+    endpointKey(endpointOrder({ kind:"server" })[0])==="s" &&
+    endpointOrder(null).length===(ROOM_SERVER_URL?5:4));
+  check("MQTT publish QoS1 + retain + dup príznaky",
+    mqttPublishPacket(1,"t","x",false,false)[0]===0x32 &&
+    mqttPublishPacket(1,"t","x",true,false)[0]===0x33 &&
+    mqttPublishPacket(1,"t","x",true,true)[0]===0x3b);
   (function(){
     var conn=mqttConnectPacket("ps3-test");
     check("MQTT CONNECT paket", conn[0]===0x10 && conn[4]===0x4d /* M */);
@@ -3982,52 +4564,77 @@ function runSelftest(){
 
 
   step(function(){
-    /* MQTT transport cez mock brokery: zlyhanie prvého brokera,
-       prepnutie na záložný, pozvánka s brokerom, hosť len menom,
-       výpadok počas hry a znovupripojenie. Limity sú skrátené. */
-    var origFactory=mqttClientFactory;
+    /* Transport cez mock endpointy (vlastný server + MQTT brokery,
+       každý endpoint má vlastný hub a retained správy – hosť na
+       inom endpointe než hostiteľ ho naozaj nepočuje): zlyhanie
+       endpointov, failover hostiteľa, stratené hello/join/ack,
+       prítomnosť, zavretá miestnosť, reload počas joinu, verzie.
+       Limity sú skrátené. */
+    var origFactory=transportClientFactory;
+    var origServerUrl=ROOM_SERVER_URL;
     var origConnect={};
     Object.keys(CONNECT).forEach(function(k){ origConnect[k]=CONNECT[k]; });
     CONNECT.brokerMs=350; CONNECT.slowHintMs=50; CONNECT.retryDelayMs=20;
-    CONNECT.guestHostWaitMs=300; CONNECT.joinTotalMs=1500; CONNECT.joinAckMs=400;
-    var down={}, clients=[], hub=[];
-    function MockClient(opts){
-      this.opts=opts; this.subs=[]; this.open=false; this.sent=[];
+    CONNECT.guestHostWaitMs=300; CONNECT.joinTotalMs=2500; CONNECT.joinAckMs=4000;
+    CONNECT.helloRepeatMs=120; CONNECT.joinRepeatMs=150; CONNECT.presenceMs=250;
+    ROOM_SERVER_URL="";
+    var down={}, clients=[], hubs={}, retained={}, dropRules=[];
+    function hubFor(key){ return hubs[key]||(hubs[key]=[]); }
+    function MockClient(ep, opts){
+      this.ep=ep; this.key=endpointKey(ep); this.opts=opts;
+      this.subs=[]; this.open=false; this.sent=[];
       clients.push(this);
     }
     MockClient.prototype.connect=function(timeoutMs){
-      var self=this, mode=down[this.opts.url];
+      var self=this, mode=down[this.key];
       return new Promise(function(resolve,reject){
         if (mode==="never"){
           setTimeout(function(){ reject(new Error("timeout")); }, timeoutMs);
         } else if (mode==="error"){
           setTimeout(function(){ reject(new Error("ws-error")); }, 10);
         } else {
-          setTimeout(function(){ self.open=true; hub.push(self); resolve(); },
+          setTimeout(function(){ self.open=true; hubFor(self.key).push(self); resolve(); },
             mode==="slow"?180:10);
         }
       });
     };
     MockClient.prototype.subscribe=function(topic){
-      this.subs.push(topic); return Promise.resolve();
+      var self=this;
+      this.subs.push(topic);
+      var ret=retained[this.key+"|"+topic];
+      if (ret!=null)
+        setTimeout(function(){ if (self.open) self.opts.onMessage(topic,ret); }, 5);
+      return Promise.resolve();
     };
-    MockClient.prototype.publish=function(topic,payload){
-      this.sent.push({ topic:topic, payload:payload });
-      hub.slice().forEach(function(c){
+    MockClient.prototype.publish=function(topic,payload,retain){
+      this.sent.push({ topic:topic, payload:payload, retain:!!retain });
+      if (retain){
+        if (payload) retained[this.key+"|"+topic]=payload;
+        else delete retained[this.key+"|"+topic];
+      }
+      for (var i=0;i<dropRules.length;i++){
+        if (dropRules[i](this,topic,payload)){
+          dropRules.splice(i,1);
+          return Promise.resolve(true); /* správa sa cestou stratila */
+        }
+      }
+      hubFor(this.key).slice().forEach(function(c){
         if (c.open && c.subs.indexOf(topic)>=0)
           setTimeout(function(){ if (c.open) c.opts.onMessage(topic,payload); }, 5);
       });
+      return Promise.resolve(true);
     };
     MockClient.prototype.isOpen=function(){ return this.open; };
     MockClient.prototype.close=function(){
       this.open=false;
-      var i=hub.indexOf(this); if (i>=0) hub.splice(i,1);
+      var hub=hubFor(this.key), i=hub.indexOf(this);
+      if (i>=0) hub.splice(i,1);
     };
     MockClient.prototype.drop=function(){
       this.close();
       if (this.opts.onClose) this.opts.onClose();
     };
-    mqttClientFactory=function(opts){ return new MockClient(opts); };
+    transportClientFactory=function(ep,opts){ return new MockClient(ep,opts); };
     var cfg={ hostName:"FilipTest", categories:["sk-klasiky"], mode:"free", songCount:10 };
     function cleanup(){
       renderHome();
@@ -4037,19 +4644,89 @@ function runSelftest(){
     function sleep(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
     function setAllDown(mode){
       down={};
-      if (mode) BROKERS.forEach(function(b){ down[b.url]=mode; });
+      if (mode){
+        BROKERS.forEach(function(b,i){ down["m"+i]=mode; });
+        down["s"]=mode;
+      }
+    }
+    function fakeState(name){
+      return { type:"state", proto:PROTOCOL, phase:"playing", mode:"free",
+        categories:["sk-klasiky"], songCount:10, hostName:"Host",
+        roundIndex:0, totalSongs:10, categoryName:"Slovenské klasiky",
+        songKey:"0:0:mock", songUrl:null, elapsedBaseMs:1000,
+        startAtMs:null, playingSinceMs:Date.now()-1000,
+        hostNowMs:Date.now(), buzzedBy:null, buzzedById:null,
+        answerMsLeft:null, teamScores:[0,0], reveal:null, ranking:null,
+        players:[
+          { id:"p1", name:"Host", team:null, isHost:true, score:0,
+            correct:0, wrong:0, connected:true, lobbyReady:true,
+            audioReady:true, audioError:null, buzzed:false },
+          { id:"p2", name:name, team:null, isHost:false, score:300,
+            correct:1, wrong:0, connected:true, lobbyReady:true,
+            audioReady:true, audioError:null, buzzed:false } ] };
+    }
+    /* Falošný hostiteľ na danom endpointe; opts.loseFirstHello /
+       loseFirstAck simulujú stratené správy. */
+    function makeFakeHost(ep, roomId, opts){
+      opts=opts||{};
+      var fh={ joins:[], hellos:0, client:null, channel:null, topics:null };
+      var queue=Promise.resolve();
+      fh.client=new MockClient(ep, {
+        onMessage:function(topic,payload){
+          queue=queue.then(function(){ return fh.channel.decode(payload); })
+          .then(function(env){
+            if (!env) return;
+            if (env.m.type==="hello"){
+              fh.hellos++;
+              if (opts.loseFirstHello && fh.hellos===1) return;
+              publishSecure(fh.client, fh.channel, fh.topics.guest(env.t), {
+                type:"roomInfo", proto:PROTOCOL, hostName:"Host", mode:"free",
+                songCount:10, categories:["sk-klasiky"], teamCounts:[0,0],
+                playerCount:1, maxPlayers:12 });
+            }
+            if (env.m.type==="ping")
+              publishSecure(fh.client, fh.channel, fh.topics.guest(env.t), {
+                type:"pong", proto:PROTOCOL, t0:env.m.t0, hostNowMs:Date.now() });
+            if (env.m.type==="join"){
+              fh.joins.push(env.m);
+              if (opts.loseFirstAck && fh.joins.length===1){
+                /* ack sa stratil, stav dorazil – hosť musí join zopakovať */
+                publishSecure(fh.client, fh.channel, fh.topics.all,
+                  fakeState(env.m.name));
+                return;
+              }
+              publishSecure(fh.client, fh.channel, fh.topics.guest(env.t), {
+                type:"joined", proto:PROTOCOL, playerId:"p2",
+                state:fakeState(env.m.name) });
+              publishSecure(fh.client, fh.channel, fh.topics.all,
+                fakeState(env.m.name));
+            }
+          }).catch(function(){});
+        } });
+      fh.ready=deriveRoomChannel(roomId).then(function(ch){
+        fh.channel=ch; fh.topics=ch.topics;
+        return fh.client.connect(1000);
+      }).then(function(){
+        return fh.client.subscribe(fh.topics.host);
+      }).then(function(){
+        if (opts.presence!==false)
+          return publishSecure(fh.client, fh.channel, fh.topics.presence, {
+            type:"presence", proto:PROTOCOL, hostName:"Host", phase:"lobby",
+            playerCount:1, closed:!!opts.closed, ts:Date.now() }, true);
+      });
+      return fh;
     }
 
-    /* 1. všetky brokery zlyhajú: chyba so Skúsiť znova, nie spinner;
-          opakované ťuknutie nevytvorí druhý pokus */
+    /* 1. všetky endpointy zlyhajú: konkrétna chyba + diagnostika */
     setAllDown("error"); clients=[];
     startCreateRoom(cfg, null);
     startCreateRoom(cfg, null);
     return waitFor(function(){ return $("#create-retry-btn"); }, 5000)
     .then(function(){
-      check("všetky brokery zlyhali: chyba so Skúsiť znova, nie spinner",
+      check("všetky servery zlyhali: chyba so Skúsiť znova, nie spinner",
         clients.length===BROKERS.length && !S.creating && !$(".spinner") &&
         app.innerHTML.indexOf("ani na jeden")>=0 &&
+        app.innerHTML.indexOf("Diagnostika")>=0 &&
         $("#host-name").value==="FilipTest");
       /* 2. zrušenie počas čakania vráti formulár */
       setAllDown("never"); clients=[];
@@ -4058,8 +4735,9 @@ function runSelftest(){
         return app.innerHTML.indexOf("server 1 zo "+BROKERS.length)>=0;
       }, 4000);
     }).then(function(){
-      check("vytváranie ukazuje, ktorý server sa skúša",
-        app.innerHTML.indexOf("server 1 zo "+BROKERS.length)>=0 && !!$("#connect-cancel"));
+      check("vytváranie ukazuje, ktorý server sa skúša + diagnostiku",
+        app.innerHTML.indexOf("server 1 zo "+BROKERS.length)>=0 &&
+        !!$("#connect-cancel") && !!$("#diag-line"));
       $("#connect-cancel").click();
       check("zrušenie vráti formulár so zachovaným menom",
         !S.creating && $("#host-name") && $("#host-name").value==="FilipTest");
@@ -4067,16 +4745,16 @@ function runSelftest(){
     }).then(function(){
       check("po zrušení sa miestnosť sama nevytvorí",
         !!$("#create-btn") && app.innerHTML.indexOf("Pozvi hostí")<0);
-      /* 3. prvý broker zlyhá, druhý funguje: lobby + pozvánka s &b=1 */
-      setAllDown(null); down[BROKERS[0].url]="error"; clients=[];
+      /* 3. prvý broker zlyhá, druhý funguje: lobby + pozvánka */
+      setAllDown(null); down["m0"]="error"; clients=[];
       startCreateRoom(cfg, null);
       return waitFor(function(){
         return app.innerHTML.indexOf("Pozvi hostí")>=0; }, 5000);
     }).then(function(){
       check("prepnutie na záložný broker vytvorí miestnosť",
         !!S.engine && S.brokerIdx===1);
-      check("pozvánka nesie broker (&b=1) a 128-bitové ID",
-        /#room=[0-9a-f]{32}&b=1$/.test(S.inviteUrl));
+      check("pozvánka nesie cache-bust, protokol, broker a 128-bitové ID",
+        /\?v=8#room=[0-9a-f]{32}&p=2&t=m&b=1$/.test(S.inviteUrl));
       check("QR kód sa vytvoril bez CDN",
         !!($("#qr-wrap") && $("#qr-wrap").innerHTML.indexOf("<svg")>=0));
       /* 4. výpadok brokera hostiteľa v lobby: banner, miestnosť
@@ -4093,127 +4771,197 @@ function runSelftest(){
     }).then(function(){
       check("hostiteľ sa znova pripojil na ten istý broker",
         S.brokerIdx===1 && !!S.engine);
-      /* 5. broker hostiteľa zomrie natrvalo: po 2 pokusoch prejde
-            na ďalší a pozvánka sa aktualizuje */
-      down[BROKERS[1].url]="error";
+      /* 5. broker hostiteľa zomrie natrvalo: failover + varovanie,
+            že treba poslať nový odkaz */
+      down["m1"]="error";
       S.mqtt.drop();
       return waitFor(function(){
         return S.brokerIdx===2 && S.mqtt && S.mqtt.open;
       }, 8000);
     }).then(function(){
       check("hostiteľ prešiel na ďalší broker a pozvánka sa aktualizovala",
-        /&b=2$/.test(S.inviteUrl) && !!S.engine);
+        /&t=m&b=2$/.test(S.inviteUrl) && !!S.engine);
+      check("po failoveri lobby jasne žiada nový odkaz pre hostí",
+        S.inviteChanged && !!$("#invite-changed"));
       cleanup();
       setAllDown(null);
-      /* 6. hosť: broker z odkazu je mŕtvy, hostiteľ je na ďalšom.
-            Falošný hostiteľ na brokeri 1 odpovedá na hello/join. */
+      /* 6. hosť: odkaz vedie na mŕtvy broker, hostiteľ je na ďalšom;
+            prvé info o miestnosti aj prvý ack sa stratia */
       var roomId="abcdef0123456789abcdef0123456789";
-      var joins=[];
-      var fakeHost=null, fakeChannel=null, fakeTopics=null;
-      var fakeQueue=Promise.resolve();
-      function fakePublish(topic,msg){
-        publishSecure(fakeHost, fakeChannel, topic, msg);
-      }
-      fakeHost=new MockClient({ url:BROKERS[1].url,
-        onMessage:function(topic,payload){
-          fakeQueue=fakeQueue.then(function(){
-            return fakeChannel.decode(payload);
-          }).then(function(env){
-            if (!env) return;
-            if (env.m.type==="hello")
-              fakePublish(fakeTopics.guest(env.t), {
-                type:"roomInfo", hostName:"Host", mode:"free", songCount:10,
-                categories:["sk-klasiky"], teamCounts:[0,0] });
-            if (env.m.type==="ping")
-              fakePublish(fakeTopics.guest(env.t), {
-                type:"pong", t0:env.m.t0, hostNowMs:Date.now() });
-            if (env.m.type==="join"){
-              joins.push(env.m);
-              fakePublish(fakeTopics.guest(env.t),
-                { type:"joined", playerId:"p2" });
-              fakePublish(fakeTopics.all, {
-                type:"state", phase:"playing", mode:"free",
-                categories:["sk-klasiky"], songCount:10, hostName:"Host",
-                roundIndex:0, totalSongs:10, categoryName:"Slovenské klasiky",
-                songKey:"0:0:mock", songUrl:null, elapsedBaseMs:1000,
-                startAtMs:null, playingSinceMs:Date.now()-1000,
-                hostNowMs:Date.now(), buzzedBy:null, buzzedById:null,
-                answerMsLeft:null, teamScores:[0,0], reveal:null, ranking:null,
-                players:[
-                  { id:"p1", name:"Host", team:null, isHost:true, score:0,
-                    correct:0, wrong:0, connected:true, lobbyReady:true,
-                    audioReady:true, audioError:null, buzzed:false },
-                  { id:"p2", name:env.m.name, team:null, isHost:false, score:300,
-                    correct:1, wrong:0, connected:true, lobbyReady:true,
-                    audioReady:true, audioError:null, buzzed:false } ] });
-            }
-          }).catch(function(){});
-        } });
-      down[BROKERS[0].url]="error";
+      down["m0"]="error";
       try{ sessionStorage.removeItem("ps-name-"+roomId); }catch(e){}
-      return deriveRoomChannel(roomId).then(function(ch){
-          fakeChannel=ch; fakeTopics=ch.topics;
-          return fakeHost.connect(1000);
-        })
-        .then(function(){ return fakeHost.subscribe(fakeTopics.host); })
-        .then(function(){
-          joinRoom(roomId, 0);
-          return waitFor(function(){ return $("#guest-name"); }, 6000);
-        })
-        .then(function(){
-          check("hosť našiel hostiteľa na záložnom brokeri, formulár len s menom",
-            S.brokerIdx===1 && !$("#room-code"));
-          check("hosť odoberá len broadcast a vlastnú tému, téma neobsahuje ID miestnosti",
-            S.mqtt.subs.length===2 &&
-            S.mqtt.subs.indexOf(fakeTopics.all)>=0 &&
-            S.mqtt.subs.indexOf(fakeTopics.guest(S.token))>=0 &&
-            fakeTopics.all.indexOf(roomId)<0);
-          $("#guest-name").value="MajkaTest";
-          var joinBtn=$("#join-btn");
-          joinBtn.click(); joinBtn.click();
-          return waitFor(function(){
-            return app.innerHTML.indexOf("BZUČ")>=0 && S.joined;
-          }, 6000);
-        })
-        .then(function(){
-          check("hosť vstúpil len menom, dvojité ťuknutie = jeden vstup",
-            joins.length===1 && S.myId==="p2");
-          /* 7. výpadok počas hry: obrazovka zostáva, banner,
-                znovupripojenie s tým istým tokenom */
-          var guestClient=S.mqtt, guestToken=S.token;
-          guestClient.drop();
-          check("výpadok hosťa počas hry: hra zostáva, len banner",
-            app.innerHTML.indexOf("BZUČ")>=0 &&
-            app.innerHTML.indexOf("Vytvoriť miestnosť")<0 &&
-            !$("#conn-banner").classList.contains("hidden") &&
-            S.view==="room");
-          return waitFor(function(){
-            return S.mqtt && S.mqtt!==guestClient && S.joined &&
-              $("#conn-banner").classList.contains("hidden") &&
-              app.innerHTML.indexOf("BZUČ")>=0;
-          }, 8000).then(function(){
-            check("hosť sa znova pripojil s tým istým tokenom (skóre zostáva)",
-              S.token===guestToken && joins.length>=2 &&
-              app.innerHTML.indexOf("300")>=0);
-          });
-        })
-        .then(function(){
-          cleanup();
-          /* 8. hosť: hostiteľ nikde neodpovedá -> chyba, nie spinner */
-          setAllDown(null);
-          var room2="11112222333344445555666677778888";
-          try{ sessionStorage.removeItem("ps-name-"+room2); }catch(e){}
-          joinRoom(room2, 0);
-          return waitFor(function(){ return $("#retry-btn"); }, 8000);
-        })
-        .then(function(){
-          check("hosť bez hostiteľa: chyba so Skúsiť znova, nie spinner",
-            !S.joining && !$(".spinner") &&
-            app.innerHTML.indexOf("ani na jednom serveri")>=0);
-          cleanup();
-          Object.keys(origConnect).forEach(function(k){ CONNECT[k]=origConnect[k]; });
-          mqttClientFactory=origFactory;
+      var fh=makeFakeHost({ kind:"mqtt", brokerIdx:1 }, roomId,
+        { loseFirstHello:true, loseFirstAck:true });
+      return fh.ready.then(function(){
+        joinRoom(roomId, { kind:"mqtt", brokerIdx:0 });
+        return waitFor(function(){ return $("#guest-name"); }, 8000);
+      }).then(function(){
+        check("hosť našiel hostiteľa na inom brokeri než v odkaze",
+          S.brokerIdx===1 && !$("#room-code"));
+        check("stratené info o miestnosti: hello opakovanie ho prinieslo",
+          fh.hellos>=2 && S.diag.roomInfoSeen && S.diag.presenceSeen);
+        check("hosť odoberá broadcast, prítomnosť a vlastnú tému",
+          S.mqtt.subs.length===3 &&
+          S.mqtt.subs.indexOf(fh.topics.all)>=0 &&
+          S.mqtt.subs.indexOf(fh.topics.presence)>=0 &&
+          S.mqtt.subs.indexOf(fh.topics.guest(S.token))>=0 &&
+          fh.topics.all.indexOf(roomId)<0);
+        $("#guest-name").value="MajkaTest";
+        var joinBtn=$("#join-btn");
+        joinBtn.click(); joinBtn.click();
+        return waitFor(function(){
+          return app.innerHTML.indexOf("BZUČ")>=0 && S.joined;
+        }, 8000);
+      }).then(function(){
+        check("stratený ack: join opakovanie vstúpilo, jeden hráč",
+          fh.joins.length>=2 && S.myId==="p2" && S.diag.ackSeen);
+        /* 7. výpadok počas hry: obrazovka zostáva, banner,
+              znovupripojenie s tým istým tokenom */
+        var guestClient=S.mqtt, guestToken=S.token, joinsBefore=fh.joins.length;
+        guestClient.drop();
+        check("výpadok hosťa počas hry: hra zostáva, len banner",
+          app.innerHTML.indexOf("BZUČ")>=0 &&
+          app.innerHTML.indexOf("Vytvoriť miestnosť")<0 &&
+          !$("#conn-banner").classList.contains("hidden") &&
+          S.view==="room");
+        return waitFor(function(){
+          return S.mqtt && S.mqtt!==guestClient && S.joined &&
+            $("#conn-banner").classList.contains("hidden") &&
+            app.innerHTML.indexOf("BZUČ")>=0;
+        }, 8000).then(function(){
+          check("hosť sa znova pripojil s tým istým tokenom (skóre zostáva)",
+            S.token===guestToken && fh.joins.length>joinsBefore &&
+            app.innerHTML.indexOf("300")>=0);
+          fh.client.close();
+          try{ sessionStorage.removeItem("ps-name-"+roomId); }catch(e){}
         });
+      });
+    }).then(function(){
+      cleanup();
+      /* 8. hosť: hostiteľ nikde – konkrétna chyba + diagnostika */
+      setAllDown(null);
+      var room2="11112222333344445555666677778888";
+      try{ sessionStorage.removeItem("ps-name-"+room2); }catch(e){}
+      joinRoom(room2, { kind:"mqtt", brokerIdx:0 });
+      return waitFor(function(){ return $("#retry-btn"); }, 10000);
+    }).then(function(){
+      check("hosť bez hostiteľa: konkrétna chyba, diagnostika, nie spinner",
+        !S.joining && !$(".spinner") &&
+        app.innerHTML.indexOf("nenašla")>=0 &&
+        app.innerHTML.indexOf("Diagnostika")>=0 &&
+        app.innerHTML.indexOf("hostiteľ nájdený: ✗")>=0);
+      cleanup();
+      /* 9. zavretá miestnosť: retained prítomnosť povie pravdu hneď */
+      var room3="22223333444455556666777788889999";
+      try{ sessionStorage.removeItem("ps-name-"+room3); }catch(e){}
+      var fh3=makeFakeHost({ kind:"mqtt", brokerIdx:0 }, room3, { closed:true });
+      return fh3.ready.then(function(){
+        joinRoom(room3, { kind:"mqtt", brokerIdx:0 });
+        return waitFor(function(){ return $("#retry-btn"); }, 6000);
+      }).then(function(){
+        check("zavretá miestnosť: hosť dostane konkrétnu hlášku",
+          app.innerHTML.indexOf("zavrel")>=0 && S.diag.roomClosed);
+        fh3.client.close();
+        cleanup();
+      });
+    }).then(function(){
+      /* 10. vlastný server je primárny; keď neodpovedá, záloha MQTT */
+      ROOM_SERVER_URL="wss://mock-server.invalid";
+      setAllDown(null);
+      startCreateRoom(cfg, null);
+      return waitFor(function(){
+        return app.innerHTML.indexOf("Pozvi hostí")>=0; }, 5000);
+    }).then(function(){
+      check("vlastný server primárny: miestnosť aj pozvánka &t=s",
+        S.endpoint && S.endpoint.kind==="server" &&
+        /&t=s$/.test(S.inviteUrl));
+      cleanup();
+      down["s"]="error";
+      startCreateRoom(cfg, null);
+      return waitFor(function(){
+        return app.innerHTML.indexOf("Pozvi hostí")>=0; }, 6000);
+    }).then(function(){
+      check("vlastný server dole: hostiteľ spadne na záložný broker",
+        S.endpoint && S.endpoint.kind==="mqtt" && /&t=m&b=0$/.test(S.inviteUrl));
+      cleanup();
+      /* hosť s odkazom na server nájde hostiteľa na brokeri */
+      setAllDown(null); down["s"]="error";
+      var room5="3333444455556666777788889999aaaa";
+      try{ sessionStorage.removeItem("ps-name-"+room5); }catch(e){}
+      var fh5=makeFakeHost({ kind:"mqtt", brokerIdx:2 }, room5, {});
+      return fh5.ready.then(function(){
+        joinRoom(room5, { kind:"server" });
+        return waitFor(function(){ return $("#guest-name"); }, 10000);
+      }).then(function(){
+        check("hosť z odkazu na server prehľadal brokery a našiel hostiteľa",
+          S.brokerIdx===2 && !!$("#guest-name"));
+        fh5.client.close();
+        try{ sessionStorage.removeItem("ps-name-"+room5); }catch(e){}
+        cleanup();
+        ROOM_SERVER_URL="";
+        setAllDown(null);
+      });
+    }).then(function(){
+      /* 11. reload hosťa počas joinu + stratený prvý join */
+      var room6="444455556666777788889999aaaabbbb";
+      var fh6=makeFakeHost({ kind:"mqtt", brokerIdx:0 }, room6, {});
+      return fh6.ready.then(function(){
+        try{
+          sessionStorage.setItem("ps-name-"+room6, "ReloadTest");
+          sessionStorage.setItem("ps-team-"+room6, "0");
+        }catch(e){}
+        var n=0;
+        dropRules.push(function(client, topic){
+          if (topic!==fh6.topics.host) return false;
+          n++;
+          return n===2; /* hello prejde, prvý join sa stratí */
+        });
+        joinRoom(room6, { kind:"mqtt", brokerIdx:0 });
+        return waitFor(function(){ return S.joined; }, 8000);
+      }).then(function(){
+        check("reload počas joinu: auto-vstup, stratený join zopakovaný",
+          S.joined && S.diag.joinSent>=2 && fh6.joins.length>=1 &&
+          app.innerHTML.indexOf("BZUČ")>=0);
+        fh6.client.close();
+        try{ sessionStorage.removeItem("ps-name-"+room6); }catch(e){}
+        cleanup();
+      });
+    }).then(function(){
+      /* 12. engine: idempotentný join, ack so stavom, verzie */
+      var e=createHostEngine({
+        config:{ hostName:"H", categories:["sk-klasiky"], mode:"free", songCount:1 },
+        hostToken:"host-ver", timing:fast, fetchPreview:fakePreview,
+        send:function(){}, broadcast:function(){}
+      });
+      var replies=[];
+      var reply=function(m){ replies.push(m); };
+      e.handleGuestMessage("token-ver-000000000001",
+        { type:"hello", proto:99 }, reply);
+      check("novší protokol hosťa: jasná verziová chyba",
+        replies.length===1 && replies[0].type==="versionError");
+      replies=[];
+      e.handleGuestMessage("token-ver-000000000001",
+        { type:"join", name:"Ver", proto:99 }, reply);
+      check("join s novším protokolom odmietnutý po slovensky",
+        replies[0].type==="joinError" && replies[0].code==="version" &&
+        e.state().players.length===1);
+      replies=[];
+      e.handleGuestMessage("token-ver-000000000001",
+        { type:"join", name:"Ver", proto:PROTOCOL }, reply);
+      e.handleGuestMessage("token-ver-000000000001",
+        { type:"join", name:"Ver", proto:PROTOCOL }, reply);
+      check("duplicitný join: jeden hráč, ack nesie celý stav",
+        e.state().players.length===2 && replies.length===2 &&
+        replies[0].type==="joined" && replies[1].type==="joined" &&
+        replies[0].playerId===replies[1].playerId &&
+        !!replies[1].state && replies[1].state.players.length===2);
+      check("prítomnosť hostiteľa nesie fázu a počet hráčov",
+        e.presence(false).type==="presence" &&
+        e.presence(false).playerCount===2 &&
+        e.presence(true).closed===true);
+      Object.keys(origConnect).forEach(function(k){ CONNECT[k]=origConnect[k]; });
+      transportClientFactory=origFactory;
+      ROOM_SERVER_URL=origServerUrl;
     });
   });
 
@@ -4448,17 +5196,21 @@ function runSelftest(){
         names.indexOf("Anna")>=0 && names.indexOf("Anna (2)")>=0 &&
         names.indexOf("Anna (3)")>=0);
       var p3=e.state().players.find(function(p){ return p.name==="Anna (3)"; });
+      /* poradie joinov je náhodné – vyhodený hosť je ten s p3.id */
+      var kickedGuest=gs.find(function(g){ return g.playerId===p3.id; });
       check("hostiteľ vyhodí hráča z lobby",
         e.kickPlayer(p3.id)===true && e.state().players.length===3);
       return waitFor(function(){
-        return a3.msgs.some(function(m){ return m.type==="kicked"; }); });
+        return kickedGuest.msgs.some(function(m){ return m.type==="kicked"; }); })
+      .then(function(){
+        kickedGuest.joinError=null;
+        kickedGuest.send({ type:"join", name:"Anna", team:null });
+        return waitFor(function(){ return kickedGuest.joinError; });
+      }).then(function(){
+        check("vyhodený hráč sa tým istým tokenom nevráti",
+          /vyhodil/.test(kickedGuest.joinError));
+      });
     }).then(function(){
-      a3.joinError=null;
-      a3.send({ type:"join", name:"Anna", team:null });
-      return waitFor(function(){ return a3.joinError; });
-    }).then(function(){
-      check("vyhodený hráč sa tým istým tokenom nevráti",
-        /vyhodil/.test(a3.joinError));
       check("hra odštartuje po vyhodení", e.startGame()===null);
       return waitFor(function(){ return e.state().phase==="playing"; }, 8000);
     }).then(function(){
@@ -4640,20 +5392,48 @@ function boot(){
     var roomId=m[1];
     var bm=hash.match(/[&#]b=(\d+)/);
     var brokerIdx=bm?+bm[1]:null;
-    var hostRoom=null, hostConfig=null, hostBroker=null;
+    var tm=hash.match(/[&#]t=([sm])/);
+    var pm=hash.match(/[&#]p=(\d+)/);
+    var linkProto=pm?+pm[1]:null;
+    var hint = tm && tm[1]==="s" ? { kind:"server" }
+      : (brokerIdx!=null ? { kind:"mqtt", brokerIdx:brokerIdx } : null);
+    /* Odkaz nesie novší protokol, než má táto (cache) stránka:
+       raz automaticky obnov na aktuálnu verziu, inak jasná hláška
+       s tlačidlom – nikdy tiché zlyhanie pripojenia. */
+    if (linkProto!=null && linkProto>PROTOCOL){
+      var reloadKey="ps-reloaded-"+roomId+"-"+linkProto;
+      var already=false;
+      try{ already=!!sessionStorage.getItem(reloadKey); }catch(e){}
+      if (!already){
+        try{ sessionStorage.setItem(reloadKey,"1"); }catch(e){}
+        reloadFreshPage();
+        return;
+      }
+      resetDiag("guest");
+      if (S.diag) S.diag.versionError=true;
+      S.roomId=roomId; S.endpoint=hint;
+      renderJoinError("Táto stránka je staršia verzia hry ("
+        +GAME_VERSION+"), než akú používa miestnosť. Zatvor tab "
+        +"a otvor odkaz od hostiteľa znova, prípadne ťukni na "
+        +"Obnoviť stránku.", "version");
+      return;
+    }
+    var hostRoom=null, hostConfig=null, hostEndpoint=null;
     try{
       hostRoom=sessionStorage.getItem("ps-host-room");
       hostConfig=JSON.parse(sessionStorage.getItem("ps-host-config")||"null");
-      var hb=sessionStorage.getItem("ps-host-broker");
-      hostBroker=(hb==null?null:+hb);
+      hostEndpoint=endpointFromKey(sessionStorage.getItem("ps-host-endpoint"));
+      if (!hostEndpoint){
+        var hb=sessionStorage.getItem("ps-host-broker");
+        if (hb!=null) hostEndpoint={ kind:"mqtt", brokerIdx:+hb };
+      }
     }catch(e){}
     if (hostRoom===roomId && hostConfig){
       /* hostiteľ obnovil stránku: miestnosť sa znova zaregistruje
-         pod tým istým ID na tom istom brokeri */
-      startCreateRoom(hostConfig, roomId,
-        hostBroker!=null?hostBroker:brokerIdx);
+         pod tým istým ID na tom istom serveri */
+      startCreateRoom(hostConfig, roomId, hostEndpoint||hint);
     } else {
-      joinRoom(roomId, brokerIdx);
+      joinRoom(roomId, hint);
     }
     return;
   }
@@ -4665,7 +5445,9 @@ window.addEventListener("hashchange", function(){
        hash sa vráti na miestnosť a ukáže sa potvrdenie odchodu. */
     if (S.roomId){
       try{ history.replaceState(null,"",
-        "#room="+S.roomId+"&b="+(S.brokerIdx||0)); }catch(e){}
+        "#room="+S.roomId+"&p="+PROTOCOL
+        +(S.endpoint && S.endpoint.kind==="server"
+          ? "&t=s" : "&t=m&b="+(S.brokerIdx||0))); }catch(e){}
     }
     if (S.role==="host") requestCloseRoom(); else requestLeaveRoom();
     return;

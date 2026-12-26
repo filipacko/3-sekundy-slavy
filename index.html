@@ -258,6 +258,18 @@
   details.manual{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
   details.manual summary{font-weight:800;cursor:pointer;padding:8px 0;min-height:44px}
   .version-line{color:var(--muted);font-size:.85rem;font-weight:700;margin:2px 0 0}
+  /* Jedno ťuknutie = jedna akcia: žiadne dvojité ťuknutie/zoom
+     na tlačidlách počas hry. */
+  button{touch-action:manipulation}
+  .host-controls-wrap{margin-top:30px;text-align:center}
+  .host-controls-toggle{
+    background:none;border:0;color:#8a8a96;font-size:.92rem;font-weight:700;
+    cursor:pointer;padding:12px 18px;min-height:44px;text-decoration:underline;
+    text-underline-offset:3px;
+  }
+  /* Potvrdenie je chvíľu po zobrazení viditeľne neaktívne, aby ho
+     nemohol odsúhlasiť zvyšok predchádzajúceho ťuknutia. */
+  .confirm-box.guarded .btn{opacity:.45}
 </style>
 </head>
 <body>
@@ -293,7 +305,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
    začiatku pesničky.
    ============================================================ */
 
-var GAME_VERSION = "v10 · 26. 12. 2026";
+var GAME_VERSION = "v11 · 26. 12. 2026";
 /* Verzia protokolu miestnosti. Nesie ju pozvánka (&p=), hello/join
    aj odpovede hostiteľa. Hosť so staršou stránkou z cache dostane
    jasnú hlášku a obnovenie stránky, nie tiché zlyhanie. Protokol 2
@@ -1220,6 +1232,12 @@ var S = {
   pendingDisconnect:{}, qrForUrl:null, qrSvg:null,
   /* ochrana proti prepadnutiu dotyku z bzučiaka na možnosti */
   optionsKey:null, optionsShownAt:0, optionsGuardTimer:null,
+  /* systémová ochrana obrazovky: po každej zmene stavu kola nové
+     tlačidlá chvíľu neprijímajú dotyk (okrem bzučiaka) a klik,
+     ktorého pointerdown začal na inom prvku, sa vždy ignoruje */
+  screenGuardUntil:0, screenGuardKey:null, hostControlsOpen:false,
+  lastBuzzTapAt:0, lastPointerDownTarget:null, lastPointerDownAt:0,
+  confirmGuardTimer:null,
   /* vytváranie/pripájanie: žiadne čakanie bez limitu, žiadne
      duplicitné pokusy pri opakovanom ťuknutí, zrušenie vždy možné */
   creating:false, joining:false, joinSending:false, autoJoinPending:false,
@@ -1237,7 +1255,33 @@ var S = {
    reaguje na pointerdown, možnosti sa teda vykreslia ešte pod
    prstom hráča a click pri zdvihnutí prsta by inak dopadol na
    možnosť pod prstom a odoslal ju ako odpoveď bez výberu. */
-var ANSWER_GUARD_MS = 700;
+var ANSWER_GUARD_MS = 800;
+var SCREEN_GUARD_MS = 800;
+var CONFIRM_GUARD_MS = 600;
+/* Globálna poistka pre VŠETKY tlačidlá v miestnosti (aj tie, ktoré
+   si viažu vlastný click handler): klik s detail>0 sa zahodí, ak
+   (a) beží ochranná lehota po zmene obrazovky/stavu, alebo
+   (b) pointerdown toho istého ťuknutia začal na inom prvku než
+   tlačidlo, na ktoré click dopadol – typicky prst zdvihnutý nad
+   miestom, kde sa medzitým pod bzučiakom objavilo iné tlačidlo.
+   Bzučiak je výnimka (je to zamýšľaná akcia kola a opakované
+   ťuknutia naň engine aj tak ignoruje), potvrdzovací dialóg má
+   vlastnú lehotu a klávesnicový click (detail 0) zostáva. */
+document.addEventListener("pointerdown", function(e){
+  S.lastPointerDownTarget=e.target; S.lastPointerDownAt=Date.now();
+}, true);
+document.addEventListener("click", function(e){
+  if (!e.detail || S.view!=="room") return;
+  var btn=e.target && e.target.closest ? e.target.closest("button,a") : null;
+  if (!btn || btn.id==="buzz-btn") return;
+  var overlay=$("#confirm-overlay");
+  if (overlay && overlay.contains(btn)) return;
+  var pd=S.lastPointerDownTarget;
+  var sameTap = pd && (pd===btn || btn.contains(pd));
+  if (Date.now()<(S.screenGuardUntil||0) || !sameTap){
+    e.preventDefault(); e.stopPropagation();
+  }
+}, true);
 function showBanner(text){
   var el=$("#conn-banner"); if(!el) return;
   el.textContent=text||"Pripojenie sa obnovuje…";
@@ -1419,6 +1463,13 @@ function armHistoryGuard(){
 function askConfirm(title, body, confirmLabel, action, stayLabel){
   S.confirmAction=action;
   S.confirmShownAt=Date.now();
+  var box=document.querySelector(".confirm-box");
+  if (box){
+    box.classList.add("guarded");
+    clearTimeout(S.confirmGuardTimer);
+    S.confirmGuardTimer=setTimeout(function(){ box.classList.remove("guarded"); },
+      CONFIRM_GUARD_MS+20);
+  }
   $("#confirm-title").textContent=title;
   $("#confirm-body").textContent=body;
   $("#confirm-yes").textContent=confirmLabel;
@@ -1427,6 +1478,9 @@ function askConfirm(title, body, confirmLabel, action, stayLabel){
 }
 function closeConfirm(){
   S.confirmAction=null;
+  clearTimeout(S.confirmGuardTimer);
+  var box=document.querySelector(".confirm-box");
+  if (box) box.classList.remove("guarded");
   var el=$("#confirm-overlay");
   if (el) el.classList.add("hidden");
 }
@@ -1437,9 +1491,11 @@ function closeConfirm(){
     b.addEventListener("pointerdown", function(){ b._pdAt=Date.now(); });
   });
   function fresh(b,e){
-    /* click bez nového dotyku po zobrazení dialógu je zvyšok
-       predchádzajúceho ťuknutia a nesmie nič potvrdiť */
-    return e.detail===0 || (b._pdAt && b._pdAt>=S.confirmShownAt);
+    /* click bez nového dotyku po ochrannom okne dialógu je zvyšok
+       predchádzajúceho ťuknutia (napr. druhé ťuknutie na bzučiak,
+       ktoré dialóg otvorilo) a nesmie nič potvrdiť */
+    return e.detail===0 ||
+      (b._pdAt && b._pdAt>=S.confirmShownAt+CONFIRM_GUARD_MS);
   }
   stay.addEventListener("click", function(e){ if (fresh(stay,e)) closeConfirm(); });
   yes.addEventListener("click", function(e){
@@ -1508,7 +1564,7 @@ window.addEventListener("popstate", function(){
    pevná verejná adresa, bez ohľadu na to, kde je hra otvorená. */
 var PUBLIC_ORIGIN = "https://filipacko.github.io";
 var PUBLIC_BASE = PUBLIC_ORIGIN+"/3-sekundy-slavy/";
-var PUBLIC_GAME_URL = PUBLIC_BASE+"?v=10";
+var PUBLIC_GAME_URL = PUBLIC_BASE+"?v=11";
 function isPublicOrigin(origin){
   var o = (origin===undefined)
     ? (function(){ try{ return location.origin||""; }catch(e){ return ""; } })()
@@ -1526,10 +1582,10 @@ function publicGameWarningHtml(id){
     +'Otvor verejnú hru a miestnosť vytvor tam – hostia sa potom pripoja cez QR kód alebo odkaz. '
     +'Vlastné okruhy uložené v tejto kópii sa na verejnej adrese nemusia ukázať.'
     +'<div style="height:12px"></div>'
-    +'<a class="btn btn-green" id="'+id+'-btn" href="'+PUBLIC_GAME_URL+'" target="_blank" rel="noopener">Otvoriť verejnú hru (v10)</a>'
+    +'<a class="btn btn-green" id="'+id+'-btn" href="'+PUBLIC_GAME_URL+'" target="_blank" rel="noopener">Otvoriť verejnú hru (v11)</a>'
     +'<p class="small" style="margin:10px 0 0;word-break:break-all;color:inherit;opacity:.85">'+PUBLIC_GAME_URL+'</p></div>';
 }
-/* Pozvánka pre hostí: ?v=10 je cache-bust (hosť so starou stránkou
+/* Pozvánka pre hostí: ?v=11 je cache-bust (hosť so starou stránkou
    v cache si vynúti načítanie aktuálnej), &p= je verzia protokolu,
    &t=s vlastný server / &t=m&b=N záložný MQTT broker, na ktorom
    hostiteľ práve je. Staré odkazy (#room=…&b=N) fungujú ďalej.
@@ -1537,7 +1593,7 @@ function publicGameWarningHtml(id){
 function inviteUrlFor(roomId, brokerIdx, transport){
   var hash="#room="+roomId+"&p="+PROTOCOL
     +(transport==="server" ? "&t=s" : "&t=m&b="+(brokerIdx||0));
-  return PUBLIC_BASE+"?v=10"+hash;
+  return PUBLIC_BASE+"?v=11"+hash;
 }
 function endpointKey(ep){
   if (!ep) return "-";
@@ -2226,15 +2282,15 @@ var THEME_ARTISTS = [
    label:"svetové hity", country:"US",
    queries:["greatest hits of all time","best songs of all time","top hits all time","greatest hits"],
    artists:["Queen","Michael Jackson","ABBA","The Beatles","Elton John","Whitney Houston","Madonna","Bon Jovi","U2","Coldplay","Adele","Ed Sheeran","Beyoncé","Bruno Mars","Imagine Dragons","Maroon 5","Shakira","Eminem","AC/DC","Guns N' Roses","Céline Dion","Mariah Carey","Britney Spears","Backstreet Boys","Lady Gaga","Katy Perry","Taylor Swift","The Weeknd","Dua Lipa","Billie Eilish"] },
- { keys:["slovenske","slovak","slovensko"],
+ { keys:["slovenske","slovenska","slovensky","slovak","slovensko"],
    label:"slovenské hity", country:"SK",
    queries:["slovenské hity","najväčšie slovenské hity"],
    artists:["Elán","Team","Miro Žbirka","Marika Gombitová","Richard Müller","IMT Smile","No Name","Hex","Desmod","Tublatanka","Peter Nagy","Pavol Hammel","Modus","Polemic","Peha","Vidiek","Katarína Knechtová","Jana Kirschner","Adam Ďurica","Sima Martausová"] },
- { keys:["ceske","ceskoslovenske","czech","cesko"],
+ { keys:["ceske","ceska","cesky","ceskoslovenske","czech","cesko"],
    label:"české a československé hity", country:"SK",
    queries:["české hity","největší české hity","československé hity"],
    artists:["Karel Gott","Lucie","Olympic","Helena Vondráčková","Hana Zagorová","Kabát","Chinaski","Buty","Wanastowi Vjecy","Lucie Bílá","Jaromír Nohavica","Michal David","Katapult","Mňága a Žďorp","Kryštof","Mandrage","Ewa Farna","Marek Ztracený"] },
- { keys:["ludovky","ludove","folk","folklor"],
+ { keys:["ludovky","ludove","ludova","folk","folklor"],
    label:"ľudovky", country:"SK",
    queries:["slovenské ľudové piesne","ľudovky","ľudová hudba Slovensko","slovak folk songs"],
    artists:["Kandráčovci","Hrdza","Štefan Štec","Jadranka","SĽUK","Lúčnica","FS Technik","Kollárovci","Cigánski diabli","Diabolské husle"] },
@@ -2274,19 +2330,29 @@ var THEME_ARTISTS = [
    label:"poľský rap", country:"PL",
    queries:["polski rap klasyka","polish hip hop classics"],
    artists:["Paktofonika","Peja","Molesta","O.S.T.R.","Kaliber 44","Eldo","Grammatik","Hemp Gru","Tede","Paluch","KęKę","Quebonafide","Taco Hemingway","Mata","Białas","Sitek"] },
- { keys:["filmove","soundtrack","film","movie","serial"],
+ { keys:["filmove","filmova","soundtrack","film","movie","serial"],
    label:"filmové soundtracky", country:"US",
    queries:["movie soundtrack hits","greatest movie songs","film soundtrack best of"],
    artists:["Hans Zimmer","John Williams","Ennio Morricone","Céline Dion","Whitney Houston","Bryan Adams","Aerosmith","Roxette","Berlin","Joe Cocker","Bill Medley","Kenny Loggins","Survivor","Ray Parker Jr.","Idina Menzel","Pharrell Williams"] },
- { keys:["detske","deti","rozpravkove","kids","children"],
-   label:"detské pesničky", country:"SK",
-   queries:["detské pesničky","pesničky pre deti","rozprávkové pesničky"],
-   artists:["Miro Jaroš","Fíha Tralala","Smejko a Tanculienka","Spievankovo","Paci Pac","Karel Gott","Iveta Bartošová","Dara Rolins","Richard Müller","Peter Nagy","Lojzo","Elán"] },
- { keys:["vianocne","vianoce","christmas","koledy"],
+ { keys:["detska","detske","detsky","deti","detom","deticky","pre deti",
+         "rozpravk","uspavank","skolkar","kids","children"],
+   label:"detské pesničky", country:"SK", strictKids:true,
+   /* žiadne voľné hľadanie frázy („detská hudba“ vracia Elán,
+      Rytmusa a pod.) – len detské dotazy + detskí interpreti */
+   queries:["detské pesničky","pesničky pre deti"],
+   artists:["Paci Pac","Miro Jaroš","Spievankovo","Smejko a Tanculienka",
+     { q:"Peter Nagy deťom", match:["peter nagy"], onlyKids:true },
+     { q:"Fíha tralala", match:["fiha tralala","martina fiha jelenova","fiha"] },
+     "Tárajko a Popletajka","UsmievAnka","Dúhalka",
+     "Slovenské detské pesničky","Pesničky pre deti",
+     "Mici a Mňau","Hanička a Murko",
+     { q:"Bum Bác Fíha tralala", match:["fiha","martina fiha jelenova"] },
+     "Detské pesničky ČeskoSlovenska","Dáda Patrasová"] },
+ { keys:["vianocne","vianocna","vianoce","christmas","koledy"],
    label:"vianočné hity", country:"US",
    queries:["christmas hits","best christmas songs","vianočné pesničky"],
    artists:["Mariah Carey","Wham!","Bing Crosby","Frank Sinatra","Michael Bublé","Ariana Grande","Kelly Clarkson","José Feliciano","Brenda Lee","Bobby Helms","Andy Williams","Elvis Presley","John Lennon","Band Aid","Shakin' Stevens","Chris Rea"] },
- { keys:["tanecne","dance","diskoteka","disco","party","svadobne","plesove"],
+ { keys:["tanecne","tanecna","dance","diskoteka","disco","party","svadobne","plesove"],
    label:"tanečné hity", country:"US",
    queries:["dance hits","party hits","disco hits","wedding party songs"],
    artists:["ABBA","Bee Gees","Donna Summer","Boney M.","Village People","Gloria Gaynor","Earth, Wind & Fire","Kool & The Gang","Chic","Daft Punk","Avicii","Calvin Harris","David Guetta","Pitbull","Flo Rida","LMFAO","PSY","Los del Río","Las Ketchup","O-Zone"] },
@@ -2302,15 +2368,15 @@ var THEME_ARTISTS = [
    label:"pop", country:"US",
    queries:["pop hits","best pop songs"],
    artists:["Michael Jackson","Madonna","Taylor Swift","Ed Sheeran","Ariana Grande","Dua Lipa","Bruno Mars","Adele","Justin Bieber","Katy Perry","Lady Gaga","Rihanna","Beyoncé","Shakira","Coldplay","Maroon 5","Imagine Dragons","The Weeknd","Billie Eilish","Harry Styles"] },
- { keys:["romanticke","lasky","love songs","zalubene","balady"],
+ { keys:["romanticke","romanticka","lasky","love songs","zalubene","balady"],
    label:"romantické pesničky", country:"US",
    queries:["greatest love songs","romantic hits","best love ballads"],
    artists:["Whitney Houston","Céline Dion","Mariah Carey","Ed Sheeran","Adele","John Legend","Bruno Mars","Elton John","George Michael","Bryan Adams","Richard Marx","Air Supply","Chicago","Lionel Richie","Barbra Streisand","Andrea Bocelli"] },
- { keys:["letne","summer","dovolenka","more"],
+ { keys:["letne","letna","summer","dovolenka","more"],
    label:"letné hity", country:"US",
    queries:["summer hits","best summer songs"],
    artists:["Shakira","Pitbull","Flo Rida","Calvin Harris","Avicii","Daddy Yankee","Luis Fonsi","Enrique Iglesias","Ricky Martin","Jennifer Lopez","will.i.am","Taio Cruz","Katy Perry","Maroon 5","Dua Lipa","Ed Sheeran"] },
- { keys:["latino","spanielske","salsa","reggaeton"],
+ { keys:["latino","spanielske","spanielska","salsa","reggaeton"],
    label:"latino hity", country:"US",
    queries:["latin hits","reggaeton hits","spanish hits"],
    artists:["Shakira","Enrique Iglesias","Ricky Martin","Jennifer Lopez","Daddy Yankee","Luis Fonsi","J Balvin","Bad Bunny","Maluma","Marc Anthony","Gloria Estefan","Santana","Manu Chao","Gipsy Kings","Don Omar","Nicky Jam"] },
@@ -2352,21 +2418,39 @@ function detectDecade(norm){
   var m=norm.match(/\b(60|70|80|90|2000|2010|2020)\s*(s|roky|rokov)?\b/);
   return m?m[1]:null;
 }
+function themeArtistEntry(a){
+  if (typeof a==="string")
+    return { q:a, match:[normalizeText(a)], onlyKids:false };
+  return { q:a.q, match:(a.match||[a.q]).map(normalizeText),
+           onlyKids:!!a.onlyKids };
+}
 function planSearches(phrase){
   var norm=normalizeText(phrase);
   var decade=detectDecade(norm);
+  /* Kľúč témy musí začínať na začiatku slova: „slovenská“ nesmie
+     nájsť tému ska/reggae a „pop“ sa nesmie nájsť vnútri iného
+     slova. Predponové kľúče (rozprávk-, deti v detičky) fungujú. */
+  var padded=" "+norm;
+  function keyPos(k){ return padded.indexOf(" "+k); }
   var themes=THEME_ARTISTS.filter(function(t){
-    return t.keys.some(function(k){ return norm.indexOf(k)>=0; });
+    return t.keys.some(function(k){ return keyPos(k)>=0; });
   }).sort(function(a,b){
     function pos(t){
       var best=1e9;
       t.keys.forEach(function(k){
-        var i=norm.indexOf(k); if (i>=0 && i<best) best=i;
+        var i=keyPos(k); if (i>=0 && i<best) best=i;
       });
       return best;
     }
     return pos(a)-pos(b);
   });
+  /* Detská téma je prísna a výlučná: ak fráza mieri na deti,
+     žiadna iná téma (slovenské hity, vianočné...) nesmie do
+     okruhu primiešať dospelých interpretov a desaťročie sa
+     neuplatní (detské nahrávky sú zo všetkých rokov). */
+  var strictTheme=null;
+  themes.forEach(function(t){ if (t.strictKids) strictTheme=t; });
+  if (strictTheme){ themes=[strictTheme]; decade=null; }
   var labels=themes.map(function(t){ return t.label; });
   if (labels.indexOf("ľudovky")>=0)
     themes=themes.filter(function(t){ return t.label!=="slovenské hity"; });
@@ -2391,30 +2475,40 @@ function planSearches(phrase){
   themes.forEach(function(t){
     t.queries.forEach(function(q){ addQuery(q,t.country,50,"generic"); });
   });
-  if (decade){
+  if (!strictTheme && decade){
     var dlabel=decade.length===2?decade+"s":decade+"s";
     addQuery(dlabel+" hits","US",50,"generic");
     addQuery("best of "+dlabel,"US",50,"generic");
   }
   var translated=translatePhrase(norm);
-  addQuery(translated,"US",50,"generic");
-  addQuery(phrase,"SK",50,"generic");
-  if (translated && !/\b(hits|songs)\b/.test(translated))
-    addQuery(translated+" hits","US",50,"generic");
-  if (translated && translated.indexOf("best of")<0)
-    addQuery(translated+" best of","US",50,"generic");
-  addQuery(norm+" hits","SK",50,"generic");
-  /* generické vyhľadávania obmedz, nech generovanie netrvá večnosť
-     a nenarazí na limit iTunes Search API (~20/min) */
-  var generic=queries.slice(0,6);
+  if (!strictTheme){
+    /* Voľné hľadanie frázy len mimo prísnej detskej témy. Pri
+       detskej fráze vracia dospelých interpretov, ktorí majú
+       pesničku so slovom dieťa/detská, a do okruhu nepatria. */
+    addQuery(translated,"US",50,"generic");
+    addQuery(phrase,"SK",50,"generic");
+    if (translated && !/\b(hits|songs)\b/.test(translated))
+      addQuery(translated+" hits","US",50,"generic");
+    if (translated && translated.indexOf("best of")<0)
+      addQuery(translated+" best of","US",50,"generic");
+    addQuery(norm+" hits","SK",50,"generic");
+  }
+  /* Generické vyhľadávania obmedz a uprednostni kurátorských
+     interpretov témy pred voľným textom: generovanie nesmie
+     trvať večnosť ani naraziť na limit iTunes API (~20/min),
+     takže spolu najviac ~16–18 dotazov. */
+  var generic=queries.slice(0, strictTheme?2:(themes.length?4:6));
   var perTheme=themes.map(function(t){
     return shuffle(t.artists).map(function(a){
-      return { artist:a, country:t.country }; });
+      var e=themeArtistEntry(a);
+      return { artist:e.q, match:e.match, onlyKids:e.onlyKids,
+               country:t.country }; });
   });
   var artistPool=[], seenArtist={};
   var weights=[2,1,1,1];
   var round=0;
-  while (artistPool.length<24 && perTheme.some(function(l){ return l.length; })){
+  var artistCap = strictTheme ? 99 : 12;
+  while (artistPool.length<artistCap && perTheme.some(function(l){ return l.length; })){
     perTheme.forEach(function(list,ti){
       var take=weights[ti]||1;
       for (var k=0;k<take && list.length;k++){
@@ -2424,11 +2518,25 @@ function planSearches(phrase){
     });
     if (++round>30) break;
   }
-  var artistQueries=artistPool.slice(0,8).map(function(x){
-    return { term:x.artist, country:x.country, limit:15, kind:"artist", artist:x.artist };
+  var artistQueries=artistPool.slice(0,artistCap).map(function(x){
+    return { term:x.artist, country:x.country,
+             limit:strictTheme?25:15, kind:"artist", artist:x.artist,
+             match:x.match, onlyKids:x.onlyKids };
   });
+  var kidsAllow=[];
+  if (strictTheme){
+    strictTheme.artists.forEach(function(a){
+      var e=themeArtistEntry(a);
+      e.match.forEach(function(m){
+        kidsAllow.push({ name:m, onlyKids:e.onlyKids }); });
+    });
+    /* mená z detských albumov vyššie uvedených interpretov */
+    ["maria podhradska","richard canaky","michal kentos","snicek"]
+      .forEach(function(m){ kidsAllow.push({ name:m, onlyKids:false }); });
+  }
   return { queries:generic.concat(artistQueries), themes:themes.map(function(t){ return t.label; }),
-           decade:decade, translated:translated };
+           decade:decade, translated:translated,
+           strictKids:!!strictTheme, kidsAllow:kidsAllow };
 }
 function cleanTitleKey(title){
   return normalizeText(String(title||"")
@@ -2458,6 +2566,37 @@ function itunesSearch(term,country,limit){
     +"&media=music&entity=song&limit="+(limit||50)
     +"&country="+encodeURIComponent(country||"US"), 9000);
 }
+/* Prísny detský filter: skladba prejde, len ak je interpret na
+   detskom zozname (Peter Nagy len z detských albumov), alebo má
+   žáner Children’s Music A album jasne detský. Samotné slovo
+   dieťa/detská v názve pesničky dospelej kapely nestačí a známe
+   dospelé kapely neprejdú vôbec. Radšej menej detských pesničiek
+   než doplniť okruh dospelými. */
+var KIDS_BLOCKED_ARTISTS=["elan","tublatanka","team","hex","desmod",
+  "no name","imt smile","richard muller","rytmus","pokac",
+  "hana zagorova","marie rottrova","helena vondrackova",
+  "dominika mirgova","vladimir 518","karel gott","iveta bartosova",
+  "dara rolins","lojzo"];
+function kidsTrackPass(plan, artist, title, album, genre){
+  var na=normalizeText(artist);
+  var genreKids=normalizeText(genre).indexOf("children")>=0;
+  var albumKids=/detske|detska|detsky|pre deti|detom|deticky|rozpravk|uspavank|skolkar|children|kids/
+    .test(normalizeText(album));
+  var titleKids=/pre deti|detom|deticky|rozpravk|uspavank/
+    .test(normalizeText(title));
+  /* známy dospelý interpret neprejde ani ako hosť na detskej
+     pesničke (napr. feat. Rytmus) */
+  var padded=" "+na+" ";
+  if (KIDS_BLOCKED_ARTISTS.some(function(b){
+        return padded.indexOf(" "+b+" ")>=0; })) return false;
+  var allowed=null;
+  (plan.kidsAllow||[]).forEach(function(a){
+    if (!allowed && a.name && na.indexOf(a.name)>=0) allowed=a;
+  });
+  if (allowed)
+    return allowed.onlyKids ? (genreKids||albumKids||titleKids) : true;
+  return genreKids && albumKids;
+}
 function collectGeneratedTracks(phrase, opts){
   opts=opts||{};
   var search=opts.search||itunesSearch;
@@ -2474,15 +2613,23 @@ function collectGeneratedTracks(phrase, opts){
       if (r.kind && r.kind!=="song") return;
       if (r.trackTimeMillis && (r.trackTimeMillis<45000 || r.trackTimeMillis>900000)) return;
       var artist=String(r.artistName), title=String(r.trackName);
+      var album=String(r.collectionName||"");
       if (generatedExcluded(artist,title,allow)) return;
+      if (plan.strictKids &&
+          !kidsTrackPass(plan,artist,title,album,r.primaryGenreName||""))
+        return;
       if (plan.decade && r.releaseDate){
         var yr=+String(r.releaseDate).slice(0,4)||0;
         var dstart=plan.decade.length===2?1900+(+plan.decade):+plan.decade;
         if (yr && (yr<dstart || yr>dstart+9)) return;
       }
       if (q.kind==="artist" && q.artist){
-        var na=normalizeText(artist), nq=normalizeText(q.artist);
-        if (na.indexOf(nq)<0 && nq.indexOf(na)<0) return;
+        var na=normalizeText(artist);
+        var matches=q.match && q.match.length ? q.match
+          : [normalizeText(q.artist)];
+        var hit=matches.some(function(m){
+          return m && (na.indexOf(m)>=0 || m.indexOf(na)>=0); });
+        if (!hit) return;
       }
       var id=String(r.trackId);
       var titleKey=normalizeText(artist)+"|"+cleanTitleKey(title);
@@ -2500,6 +2647,7 @@ function collectGeneratedTracks(phrase, opts){
         c={ artist:artist, title:title,
             year:r.releaseDate?+String(r.releaseDate).slice(0,4)||0:0,
             id:id, country:q.country||"US", genre:r.primaryGenreName||"",
+            album:album, curated:false,
             hits:0, rankScore:0, artistBonus:0, scoreAcc:0, genericHits:0 };
         byId[id]=c; byTitle[titleKey]=c;
         altKeys.forEach(function(k){ if (!byTitle[k]) byTitle[k]=c; });
@@ -2511,12 +2659,17 @@ function collectGeneratedTracks(phrase, opts){
          vyhľadávanie frázy vracia aj skladby, ktoré sa len volajú
          „Greatest Hits“ alebo „Time“, tie nesmú byť navrchu. */
       if (q.kind==="artist"){
+        c.curated=true;
         c.artistBonus=Math.max(c.artistBonus,8);
         c.scoreAcc+=25+Math.max(0,15-rank);
       } else {
         /* opakovaný výskyt v generických dotazoch len mierne:
-           skladba „Time“ sa objaví v každom dotaze s „all time“ */
-        c.scoreAcc+= c.genericHits===0 ? 4+Math.max(0,(50-rank))/10 : 2;
+           skladba „Time“ sa objaví v každom dotaze s „all time“.
+           Keď fráza patrí kurátorskej téme, voľné hľadanie je len
+           doplnok a nesmie kurátorských interpretov vytlačiť. */
+        var base=plan.themes.length ? 2 : 4;
+        c.scoreAcc+= c.genericHits===0
+          ? base+Math.max(0,(50-rank))/10 : 2;
         c.genericHits++;
       }
     });
@@ -2549,17 +2702,34 @@ function collectGeneratedTracks(phrase, opts){
     });
     candidates.sort(function(a,b){ return b.score-a.score; });
     var selected=[], perArtist={}, perTitle={};
-    [2,3].forEach(function(cap){
-      candidates.forEach(function(c){
-        if (selected.length>=GEN_TARGET || selected.indexOf(c)>=0) return;
-        var ak=normalizeText(c.artist), tk=cleanTitleKey(c.title);
-        if ((perArtist[ak]||0)>=cap) return;
-        if ((perTitle[tk]||0)>=2) return;
-        selected.push(c);
-        perArtist[ak]=(perArtist[ak]||0)+1;
-        perTitle[tk]=(perTitle[tk]||0)+1;
+    function selectPass(caps, onlyCurated, titleCap){
+      caps.forEach(function(cap){
+        candidates.forEach(function(c){
+          if (selected.length>=GEN_TARGET || selected.indexOf(c)>=0) return;
+          if (onlyCurated && !c.curated) return;
+          var ak=normalizeText(c.artist), tk=cleanTitleKey(c.title);
+          if ((perArtist[ak]||0)>=cap) return;
+          if ((perTitle[tk]||0)>=(titleCap||2)) return;
+          selected.push(c);
+          perArtist[ak]=(perArtist[ak]||0)+1;
+          perTitle[tk]=(perTitle[tk]||0)+1;
+        });
       });
-    });
+    }
+    if (plan.strictKids){
+      /* detských interpretov je menej, preto viac pesničiek od
+         jedného – stále len detské, nikdy doplnené dospelými.
+         Najprv po dve od každého, nech je okruh pestrý, a každá
+         pesnička len raz (žiadne dve Kukulienky v možnostiach). */
+      selectPass([2,4,6,8], false, 1);
+    } else if (plan.themes.length){
+      /* relevantnosť pred počtom: najprv kurátorskí interpreti
+         témy, voľné hľadanie doplní len zvyšok */
+      selectPass([2,3], true);
+      selectPass([2,3], false);
+    } else {
+      selectPass([2,3], false);
+    }
     return { tracks:selected.map(function(c){
                return { artist:c.artist, title:c.title, year:c.year,
                         id:c.id, country:c.country }; }),
@@ -2575,7 +2745,7 @@ function collectGeneratedTracks(phrase, opts){
    načíta čerstvá cez lookup podľa ID. */
 var customEdit=null;
 var CUSTOM_EXAMPLES=["svetové hity all time","slovenské ľudovky","rock 80. roky",
-  "filmové soundtracky","tanečné hity 2000s","detské pesničky","vianočné hity",
+  "filmové soundtracky","tanečné hity 2000s","detská hudba","vianočné hity",
   "slovenský rap","svadobné hity","romantické balady"];
 function renderCustomEditor(editId){
   var existing=editId?customCategoryById(editId):null;
@@ -3572,7 +3742,7 @@ function renderJoinError(text, kind){
 function reloadFreshPage(){
   /* Aj obnovenie ide na kanonickú verejnú adresu, nie na kópiu,
      v ktorej je stránka práve otvorená. */
-  location.assign(PUBLIC_BASE+"?v=10&cb="+Date.now()+location.hash);
+  location.assign(PUBLIC_BASE+"?v=11&cb="+Date.now()+location.hash);
 }
 function renderReconnecting(){
   if (S.state){ showBanner("Pripojenie sa obnovuje…"); S.view="room"; return; }
@@ -3739,13 +3909,25 @@ function roomRenderSig(st){
   });
   return JSON.stringify([copy, S.options, S.myId, S.role,
     audio.isMuted(), S.vibrateOn, S.showInvite, S.startArmed, S.answering,
-    S.inviteUrl, S.inviteChanged, endpointKey(S.endpoint)]);
+    S.hostControlsOpen, S.inviteUrl, S.inviteChanged, endpointKey(S.endpoint)]);
 }
 function renderRoom(force){
   var st=S.state; if(!st) return;
   var sig=roomRenderSig(st);
   if (force===false && sig===S.renderSig && S.view==="room") return;
   var phaseChanged = S.lastPhaseRendered!==st.phase;
+  /* Každá zmena obrazovky/stavu kola (zabzučanie, odhalenie,
+     ďalšia pesnička, pauza, návrat do lobby) spustí ochrannú
+     lehotu: nové tlačidlá pod prstom hráča chvíľu nereagujú na
+     dotyk, ktorý začal ešte na predchádzajúcej obrazovke, a
+     ovládanie hostiteľa sa znova zbalí. Bzučiak je výnimka. */
+  var guardKey=[st.phase, st.songKey||"", st.buzzedById||"",
+    st.paused?"p":"", st.roundIndex].join("|");
+  if (S.screenGuardKey!==guardKey){
+    S.screenGuardKey=guardKey;
+    S.screenGuardUntil=Date.now()+SCREEN_GUARD_MS;
+    S.hostControlsOpen=false;
+  }
   var keepScroll = phaseChanged ? 0 : (window.scrollY||0);
   S.renderSig=sig; S.view="room"; S.connectingText=null;
   S.lastPhaseRendered=st.phase;
@@ -3893,17 +4075,31 @@ function renderRoom(force){
         html+='<p class="muted" style="text-align:center">Čaká sa na hostiteľa…</p>';
       }
     }
-    if (isHost && ["loading","countdown","playing","buzzed"].indexOf(st.phase)>=0)
-      html+='<div class="host-controls">'
-        +'<button type="button" id="host-pause-btn">'+(st.paused?"▶ Pokračovať":"⏸ Pauza")+'</button>'
-        +'<button type="button" id="host-skip-btn">Preskočiť pesničku</button>'
-        +'<button type="button" id="host-replace-btn">Vymeniť ukážku</button></div>'
-        +'<p class="muted small" style="text-align:center">Ovládanie hostiteľa: pauza zastaví pesničku aj čas všetkým, '
-        +'preskočenie odhalí pesničku bez bodov, výmena nahradí nefunkčnú ukážku inou pesničkou.</p>';
-    if (isHost)
-      html+='<div class="leave-wrap"><button class="leave-link" id="close-btn">Zavrieť miestnosť</button></div>';
-    else
-      html+='<div class="leave-wrap"><button class="leave-link" id="leave-btn">Opustiť miestnosť</button></div>';
+    /* Počas kola je bzučiak (resp. možnosti) jediný veľký aktívny
+       prvok. Ovládanie hostiteľa je zbalené pod malým odkazom ďaleko
+       pod skóre – druhé ťuknutie mierené na bzučiak tak nemôže
+       dopadnúť na preskočenie/výmenu pesničky, a tie navyše
+       vyžadujú potvrdenie. Odchod/zavretie miestnosti sa počas
+       prehrávania a odpovedania vôbec nezobrazuje (v ostatných
+       fázach je s potvrdením a ochrannou lehotou). */
+    if (isHost && ["loading","countdown","playing","buzzed"].indexOf(st.phase)>=0){
+      html+='<div class="host-controls-wrap">'
+        +'<button type="button" class="host-controls-toggle" id="host-controls-toggle">'
+        +(S.hostControlsOpen?"Skryť ovládanie hostiteľa":"Ovládanie hostiteľa")+'</button></div>';
+      if (S.hostControlsOpen)
+        html+='<div class="host-controls">'
+          +'<button type="button" id="host-pause-btn">'+(st.paused?"▶ Pokračovať":"⏸ Pauza")+'</button>'
+          +'<button type="button" id="host-skip-btn">Preskočiť pesničku</button>'
+          +'<button type="button" id="host-replace-btn">Vymeniť ukážku</button></div>'
+          +'<p class="muted small" style="text-align:center">Pauza zastaví pesničku aj čas všetkým. '
+          +'Preskočenie odhalí pesničku bez bodov a výmena nahradí nefunkčnú ukážku inou – obe sa najprv opýtajú.</p>';
+    }
+    if (st.phase!=="playing" && st.phase!=="buzzed"){
+      if (isHost)
+        html+='<div class="leave-wrap"><button class="leave-link" id="close-btn">Zavrieť miestnosť</button></div>';
+      else
+        html+='<div class="leave-wrap"><button class="leave-link" id="leave-btn">Opustiť miestnosť</button></div>';
+    }
   }
 
   app.innerHTML=html;
@@ -3935,7 +4131,10 @@ function bindRoomButtons(){
     var el=$(id); if(!el) return;
     el.addEventListener("pointerdown", function(){ el._pdAt=Date.now(); });
     el.addEventListener("click", function(e){
-      if (e.detail>0 && !(el._pdAt && el._pdAt>=boundAt)) return;
+      /* dotyk musel začať na tomto tlačidle, po jeho vykreslení
+         a až po ochrannej lehote od zmeny obrazovky */
+      var freshFrom=Math.max(boundAt, S.screenGuardUntil||0);
+      if (e.detail>0 && !(el._pdAt && el._pdAt>=freshFrom)) return;
       fn(e);
     });
   };
@@ -3980,20 +4179,38 @@ function bindRoomButtons(){
     sendGuest({ type:"lobbyReady", ready: !(my&&my.lobbyReady) });
   });
   on("#next-btn", function(){ S.engine.nextSong(); });
+  on("#host-controls-toggle", function(){
+    S.hostControlsOpen=!S.hostControlsOpen; renderRoom(true);
+  });
   on("#host-pause-btn", function(){
     if (!S.engine) return;
     if (S.state && S.state.paused) S.engine.resumeGame();
     else S.engine.pauseGame();
   });
-  on("#host-skip-btn", function(){ if (S.engine) S.engine.skipSong(); });
+  /* Preskočenie aj výmena pesničky počas kola len po potvrdení:
+     jedno omylné ťuknutie nesmie kolo ukončiť ani vymeniť. */
+  on("#host-skip-btn", function(){
+    askConfirm("Preskočiť pesničku?",
+      "Pesnička sa odhalí všetkým bez bodov a toto kolo sa skončí.",
+      "Áno, preskočiť",
+      function(){ if (S.engine) S.engine.skipSong(); },
+      "Zostať pri pesničke");
+  });
   on("#host-replace-btn", function(){
-    if (S.engine && !S.engine.replaceCurrentSong())
-      toast("Ukážku sa teraz nedá vymeniť.");
+    askConfirm("Vymeniť ukážku?",
+      "Táto pesnička sa zahodí a namiesto nej sa načíta iná, bez penalizácie.",
+      "Áno, vymeniť",
+      function(){
+        if (S.engine && !S.engine.replaceCurrentSong())
+          toast("Ukážku sa teraz nedá vymeniť.");
+      },
+      "Zostať pri pesničke");
   });
   Array.prototype.forEach.call(document.querySelectorAll("[data-kick]"), function(b){
     b.addEventListener("pointerdown", function(){ b._pdAt=Date.now(); });
     b.addEventListener("click", function(e){
-      if (e.detail>0 && !(b._pdAt && b._pdAt>=boundAt)) return;
+      if (e.detail>0 && !(b._pdAt &&
+          b._pdAt>=Math.max(boundAt, S.screenGuardUntil||0))) return;
       var id=b.getAttribute("data-kick");
       var pl=S.state && S.state.players.find(function(x){ return x.id===id; });
       askConfirm("Vyhodiť hráča "+(pl?pl.name:"")+"?",
@@ -4011,14 +4228,26 @@ function bindRoomButtons(){
   on("#close-btn", function(){ requestCloseRoom(); });
   on("#leave-btn", function(){ requestLeaveRoom(); });
   var buzz=$("#buzz-btn");
-  if (buzz) buzz.addEventListener("pointerdown", function(e){
-    e.preventDefault();
-    if (buzz.disabled) return;
-    buzz.disabled=true; buzz.textContent="…";
-    if (navigator.vibrate) navigator.vibrate(30);
-    if (S.role==="host") S.engine.hostBuzz(S.state.songKey);
-    else sendGuest({ type:"buzz", key:S.state.songKey });
-  });
+  if (buzz){
+    buzz.addEventListener("pointerdown", function(e){
+      e.preventDefault();
+      if (buzz.disabled) return;
+      /* rýchle opakované ťukanie na bzučiak pošle len jedno
+         zabzučanie, aj keby sa tlačidlo medzitým prekreslilo */
+      var now=Date.now();
+      if (now-(S.lastBuzzTapAt||0)<350) return;
+      S.lastBuzzTapAt=now;
+      buzz.disabled=true; buzz.textContent="…";
+      if (navigator.vibrate) navigator.vibrate(30);
+      if (S.role==="host") S.engine.hostBuzz(S.state.songKey);
+      else sendGuest({ type:"buzz", key:S.state.songKey });
+    });
+    /* click po zdvihnutí prsta z bzučiaka nikdy neprepadne na
+       prvok, ktorý sa medzitým objavil pod prstom */
+    buzz.addEventListener("click", function(e){
+      e.preventDefault(); e.stopPropagation();
+    });
+  }
   Array.prototype.forEach.call(document.querySelectorAll(".option"), function(btn){
     btn.addEventListener("pointerdown", function(){ btn._pdAt=Date.now(); });
     btn.addEventListener("click", function(){
@@ -4098,7 +4327,8 @@ function stopSession(){
   S.mqtt=null; S.engine=null; S.tokenByPlayerId={}; S.channel=null;
   S.role=null; S.state=null; S.options=null; S.joined=false; S.showInvite=false;
   S.reconnecting=false; S.renderSig=null; S.connectingText=null;
-  S.lastPhaseRendered=null;
+  S.lastPhaseRendered=null; S.screenGuardKey=null; S.screenGuardUntil=0;
+  S.hostControlsOpen=false;
   S.historyGuard=false; S.allowLeave=false;
   closeConfirm(); hideCelebration();
   clearTimeout(S.revealTimer);
@@ -4206,23 +4436,23 @@ function runSelftest(){
   check("body: −30/s po 3 s", pointsForTime(13000)===700);
   check("body: minimum 100", pointsForTime(60000)===100);
   check("odkaz pre hostí nesie cache-bust, protokol aj broker",
-    /\?v=10#room=ps3-test&p=2&t=m&b=1$/.test(inviteUrlFor("ps3-test",1,"mqtt")));
+    /\?v=11#room=ps3-test&p=2&t=m&b=1$/.test(inviteUrlFor("ps3-test",1,"mqtt")));
   check("odkaz na vlastný server nesie &t=s",
-    /\?v=10#room=ps3-test&p=2&t=s$/.test(inviteUrlFor("ps3-test",null,"server")));
+    /\?v=11#room=ps3-test&p=2&t=s$/.test(inviteUrlFor("ps3-test",null,"server")));
   check("pozvánka je vždy kanonická verejná adresa, aj z cudzieho originu",
     inviteUrlFor("ps3-test",null,"server")===
-      "https://filipacko.github.io/3-sekundy-slavy/?v=10#room=ps3-test&p=2&t=s" &&
+      "https://filipacko.github.io/3-sekundy-slavy/?v=11#room=ps3-test&p=2&t=s" &&
     inviteUrlFor("ps3-test",1,"mqtt").indexOf(
-      "https://filipacko.github.io/3-sekundy-slavy/?v=10#room=")===0 &&
-    PUBLIC_GAME_URL==="https://filipacko.github.io/3-sekundy-slavy/?v=10");
+      "https://filipacko.github.io/3-sekundy-slavy/?v=11#room=")===0 &&
+    PUBLIC_GAME_URL==="https://filipacko.github.io/3-sekundy-slavy/?v=11");
   check("mimo verejného originu je vytvorenie miestnosti zablokované",
     canCreateRoomHere("https://nieco.metaaiivm.com")===false &&
     canCreateRoomHere("null")===false &&
     canCreateRoomHere("")===false &&
     canCreateRoomHere("https://filipacko.github.io")===true);
-  check("varovanie mimo verejnej adresy nesie tlačidlo na v10",
+  check("varovanie mimo verejnej adresy nesie tlačidlo na v11",
     publicGameWarningHtml("public-game-warning").indexOf(
-      'href="https://filipacko.github.io/3-sekundy-slavy/?v=10"')>=0);
+      'href="https://filipacko.github.io/3-sekundy-slavy/?v=11"')>=0);
   renderHome();
   check("domov: mimo verejnej adresy varovanie + zablokované vytvorenie",
     isPublicOrigin()
@@ -4834,7 +5064,7 @@ function runSelftest(){
       check("prepnutie na záložný broker vytvorí miestnosť",
         !!S.engine && S.brokerIdx===1);
       check("pozvánka nesie cache-bust, protokol, broker a 128-bitové ID",
-        /^https:\/\/filipacko\.github\.io\/3-sekundy-slavy\/\?v=10#room=[0-9a-f]{32}&p=2&t=m&b=1$/.test(S.inviteUrl));
+        /^https:\/\/filipacko\.github\.io\/3-sekundy-slavy\/\?v=11#room=[0-9a-f]{32}&p=2&t=m&b=1$/.test(S.inviteUrl));
       check("QR kód sa vytvoril bez CDN",
         !!($("#qr-wrap") && $("#qr-wrap").innerHTML.indexOf("<svg")>=0));
       /* 4. výpadok brokera hostiteľa v lobby: banner, miestnosť
@@ -5193,7 +5423,7 @@ function runSelftest(){
     check("plán generovania: fráza -> greatest hits + kurátorskí interpreti",
       plan.queries.some(function(q){ return q.term.indexOf("greatest hits")>=0; }) &&
       plan.queries.some(function(q){ return q.kind==="artist"; }) &&
-      plan.queries.length<=14);
+      plan.queries.length<=16);
     var seq=0;
     function mockSearch(term,country,limit){
       var results=[];
@@ -5255,6 +5485,94 @@ function runSelftest(){
       check("verzia hry je viditeľná na úvodnej obrazovke",
         app.innerHTML.indexOf(GAME_VERSION)>=0);
     });
+  });
+
+
+  step(function(){
+    /* Detský okruh: „detská hudba“ aj varianty bez diakritiky
+       musia mieriť na detských interpretov, nie na voľné hľadanie,
+       ktoré vracia Elán/Tublatanku. Dospelí interpreti neprejdú
+       ani s pesničkou so slovom detská a Peter Nagy len z
+       detských albumov. */
+    var phrases=["detská hudba","detske pesnicky","pesničky pre deti",
+      "detské hity","kids songs","rozprávkové pesničky"];
+    var plans=phrases.map(planSearches);
+    check("detské frázy (aj bez diakritiky) nájdu detskú tému",
+      plans.every(function(pl){
+        return pl.strictKids && pl.themes.length===1 &&
+          pl.themes[0]==="detské pesničky"; }));
+    var plan=plans[0];
+    var artistTerms=plan.queries.filter(function(q){
+      return q.kind==="artist"; }).map(function(q){ return q.term; });
+    check("detský plán hľadá Paci Pac, Mira Jaroša, Spievankovo, Smejka, Petra Nagya deťom",
+      ["Paci Pac","Miro Jaroš","Spievankovo","Smejko a Tanculienka",
+       "Peter Nagy deťom","UsmievAnka","Dúhalka"].every(function(a){
+         return artistTerms.indexOf(a)>=0; }));
+    check("slovenská/česká hudba nenájde omylom tému ska/reggae",
+      planSearches("slovenská hudba").themes.join()==="slovenské hity" &&
+      planSearches("česká hudba").themes.join()==="české a československé hity" &&
+      planSearches("ska").themes.join()==="reggae");
+    check("detský plán nehľadá dospelé kapely ani frázu voľným textom",
+      !artistTerms.some(function(a){
+        return /Elán|Tublatanka|Karel Gott|Richard Müller/.test(a); }) &&
+      !plan.queries.some(function(q){
+        return q.kind==="generic" &&
+          /detská hudba|kids/i.test(q.term); }));
+    var seq=0;
+    function track(artist,title,album,genre){
+      seq++;
+      return { trackId:800000+seq, previewUrl:"https://x/"+seq,
+        artistName:artist, trackName:title, collectionName:album,
+        primaryGenreName:genre, releaseDate:"2020-01-01",
+        trackTimeMillis:180000, kind:"song" };
+    }
+    function mockKids(term){
+      if (term==="detské pesničky" || term==="pesničky pre deti")
+        return Promise.resolve({ results:[
+          track("Elán","Detská pesnička","Detské hity","Pop"),
+          track("Tublatanka","Dieťa","Detská párty","Rock"),
+          track("Rytmus","Detská","Pre deti","Hip-Hop"),
+          track("Hana Zagorová","Detská diskotéka",
+            "Keby som bola princezná Arabela","Children’s Music"),
+          track("Slovenské detské pesničky","Prší, prší",
+            "Slovenské Detské Pesničky 1","Children’s Music") ] });
+      if (term==="Peter Nagy deťom")
+        return Promise.resolve({ results:[
+          track("Peter Nagy","Carbicky","Peter, Vaso a Beáta detom",
+            "Children’s Music"),
+          track("Peter Nagy","Profesor Indigo","Peter Nagy","Pop"),
+          track("Peter Nagy","Letí slovo","Peter, Vaso a Beáta detom",
+            "Children’s Music") ] });
+      var artistName=term==="Spievankovo"
+          ? "Mária Podhradská, Richard Čanaky & Spievankovo"
+        : term==="Tárajko a Popletajka" ? "Tarajko a Popletajka"
+        : term==="Fíha tralala" ? "Fíha Tralala"
+        : term.indexOf("Bum Bác")===0 ? "Martina Fíha Jelenová"
+        : term;
+      var out=[];
+      for (var i=0;i<6;i++)
+        out.push(track(artistName, artistName+" pesnička "+i,
+          "Pesničky pre deti","Children’s Music"));
+      return Promise.resolve({ results:out });
+    }
+    return collectGeneratedTracks("detská hudba",{ search:mockKids })
+      .then(function(res){
+        var artists=res.tracks.map(function(t){ return t.artist; });
+        check("detský okruh má aspoň 30 pesničiek len od detských interpretov",
+          res.tracks.length>=30 &&
+          !artists.some(function(a){
+            return /Elán|Tublatanka|Rytmus|Hana Zagorová/.test(a); }));
+        check("detský okruh obsahuje Paci Pac, Mira Jaroša, Spievankovo aj Smejka",
+          artists.indexOf("Paci Pac")>=0 &&
+          artists.indexOf("Miro Jaroš")>=0 &&
+          artists.some(function(a){ return a.indexOf("Spievankovo")>=0; }) &&
+          artists.indexOf("Smejko a Tanculienka")>=0);
+        var nagy=res.tracks.filter(function(t){
+          return t.artist==="Peter Nagy"; });
+        check("Peter Nagy je v detskom okruhu len z detských albumov",
+          nagy.length>0 && nagy.every(function(t){
+            return t.title!=="Profesor Indigo"; }));
+      });
   });
 
   step(function(){
@@ -5332,6 +5650,138 @@ function runSelftest(){
     });
   });
 
+
+  step(function(){
+    /* Bzučiak a „neviditeľné tlačidlá pod ním“: súčasné zabzučanie
+       dvoch hráčov, rýchle opakované ťukanie a ťuknutie, ktoré
+       dopadne na miesto nového tlačidla po zmene obrazovky, nesmú
+       spôsobiť odchod, preskočenie ani inú akciu. */
+    var sent=[];
+    S.role="guest"; S.joined=true; S.myId="p2"; S.answering=false;
+    S.roomId="buzzroom"; S.token="tok-buzz";
+    S.channel={ topics:{ host:"ps3/v1/x/h" },
+      encode:function(obj){ return Promise.resolve(JSON.stringify(obj)); } };
+    S.mqtt={ isOpen:function(){ return true; },
+      publish:function(topic,payload){ sent.push(JSON.parse(payload).m); } };
+    function mkState(phase,buzzedById){
+      return { type:"state", phase:phase, mode:"free",
+        categories:["sk-klasiky"],
+        categoryNames:{ "sk-klasiky":"Slovenské klasiky" },
+        maxPlayers:12, songCount:10, hostName:"Host",
+        roundIndex:0, totalSongs:10, categoryName:"Slovenské klasiky",
+        songKey:"0:0:buzz", elapsedBaseMs:1000, startAtMs:null,
+        playingSinceMs:phase==="playing"?Date.now()-1000:null,
+        hostNowMs:Date.now(), paused:false,
+        buzzedBy:buzzedById==="p1"?"Host":buzzedById==="p2"?"Hosť":null,
+        buzzedById:buzzedById, answerMsLeft:7000,
+        teamScores:[0,0], reveal:null, ranking:null,
+        players:[
+          { id:"p1", name:"Host", team:null, isHost:true, score:0,
+            correct:0, wrong:0, connected:true, lobbyReady:true,
+            audioReady:true, audioError:null, buzzed:buzzedById==="p1" },
+          { id:"p2", name:"Hosť", team:null, isHost:false, score:0,
+            correct:0, wrong:0, connected:true, lobbyReady:true,
+            audioReady:true, audioError:null, buzzed:buzzedById==="p2" } ] };
+    }
+    function tap(el){
+      el.dispatchEvent(new MouseEvent("pointerdown",
+        { bubbles:true, detail:1 }));
+      el.dispatchEvent(new MouseEvent("click",
+        { bubbles:true, detail:1 }));
+    }
+    S.options=null; S.lastBuzzTapAt=0; S.screenGuardKey=null;
+    S.state=mkState("playing",null); S.renderSig=null;
+    S.lastPhaseRendered=null;
+    renderRoom(true);
+    var buzz=$("#buzz-btn");
+    check("počas kola je bzučiak jediný veľký prvok bez odchodu/preskočenia",
+      !!buzz && !$("#leave-btn") && !$("#host-skip-btn"));
+    for (var i=0;i<5;i++)
+      buzz.dispatchEvent(new MouseEvent("pointerdown",
+        { bubbles:true, detail:1 }));
+    return new Promise(function(r){ setTimeout(r,40); }).then(function(){
+      check("rýchle opakované ťukanie na bzučiak pošle jedno zabzučanie",
+        sent.length===1 && sent[0].type==="buzz");
+      /* druhý hráč zabzučal v ten istý moment a bol prvý */
+      S.state=mkState("buzzed","p1"); S.options=null; S.renderSig=null;
+      renderRoom(true);
+      check("druhý hráč vidí, že zabzučal niekto iný, bez možností a odchodu",
+        app.innerHTML.indexOf("Host bzučal a odpovedá")>=0 &&
+        !document.querySelector(".option") &&
+        !$("#leave-btn") && !$("#host-skip-btn") && !$("#next-btn"));
+      check("po zabzučaní beží ochranná lehota obrazovky",
+        S.screenGuardUntil>Date.now() &&
+        S.screenGuardUntil<=Date.now()+SCREEN_GUARD_MS);
+      var mutedBefore=audio.isMuted();
+      Array.prototype.forEach.call(
+        document.querySelectorAll("button"), tap);
+      check("ťuknutia hneď po zmene obrazovky nič nespustia",
+        sent.length===1 && S.view==="room" &&
+        $("#confirm-overlay").classList.contains("hidden") &&
+        audio.isMuted()===mutedBefore);
+      /* po lehote vedomé ťuknutie znova funguje */
+      S.screenGuardUntil=0;
+      tap($("#mute-btn"));
+      var toggled=audio.isMuted()!==mutedBefore;
+      tap($("#mute-btn"));
+      check("po ochrannej lehote tlačidlá znova reagujú na vedomý dotyk",
+        toggled && audio.isMuted()===mutedBefore);
+      /* hostiteľ: ovládanie zbalené, preskočenie len po potvrdení */
+      var skipCount=0, nextCount=0;
+      S.role="host"; S.myId="p1";
+      S.engine={ skipSong:function(){ skipCount++; return true; },
+        replaceCurrentSong:function(){ return true; },
+        pauseGame:function(){}, resumeGame:function(){},
+        nextSong:function(){ nextCount++; },
+        lobbyCheck:function(){ return null; } };
+      S.state=mkState("buzzed","p2"); S.options=null; S.renderSig=null;
+      renderRoom(true);
+      check("hostiteľ nemá počas odpovedania aktívne preskočenie ani zavretie",
+        !!$("#host-controls-toggle") && !$("#host-skip-btn") &&
+        !$("#close-btn") && !$("#leave-btn"));
+      tap($("#host-controls-toggle"));
+      check("ťuknutie na ovládanie v ochrannej lehote ho nerozbalí",
+        !$("#host-skip-btn") && skipCount===0);
+      S.screenGuardUntil=0;
+      tap($("#host-controls-toggle"));
+      check("vedomé rozbalenie ovládania hostiteľa po lehote funguje",
+        !!$("#host-skip-btn"));
+      tap($("#host-skip-btn"));
+      check("preskočenie pesničky najprv ukáže potvrdenie",
+        skipCount===0 &&
+        !$("#confirm-overlay").classList.contains("hidden"));
+      tap($("#confirm-yes"));
+      check("potvrdenie preskočenia v ochrannej lehote nič neurobí",
+        skipCount===0 &&
+        !$("#confirm-overlay").classList.contains("hidden"));
+      S.confirmShownAt=Date.now()-CONFIRM_GUARD_MS-50;
+      tap($("#confirm-yes"));
+      check("vedomé potvrdenie preskočenia po lehote pesničku preskočí",
+        skipCount===1 &&
+        $("#confirm-overlay").classList.contains("hidden"));
+      /* odhalenie: ďalšia pesnička nie je aktívna pod prstom */
+      var revealState=mkState("reveal",null);
+      revealState.reveal={ id:"0:0:buzz", kind:"skip", artist:"Elán",
+        title:"Stužková", year:1985, categoryName:"Slovenské klasiky",
+        winnerName:null, winnerId:null, points:0,
+        note:"Hostiteľ preskočil pesničku." };
+      S.state=revealState; S.revealAt=Date.now()-4000; S.renderSig=null;
+      renderRoom(true);
+      tap($("#next-btn"));
+      check("ťuknutie na ďalšiu pesničku v ochrannej lehote nič neurobí",
+        nextCount===0);
+      S.screenGuardUntil=0;
+      tap($("#next-btn"));
+      check("vedomé ťuknutie na ďalšiu pesničku po lehote funguje",
+        nextCount===1);
+      S.channel=null; S.mqtt=null; S.engine=null; S.role=null;
+      S.state=null; S.options=null; S.joined=false; S.renderSig=null;
+      S.screenGuardKey=null; S.screenGuardUntil=0;
+      S.hostControlsOpen=false; closeConfirm();
+      clearInterval(S.tickTimer);
+    });
+  });
+
   step(function(){
     /* Ochrana odchodu + oslava: jedno ťuknutie, Späť ani zmena
        hashu hráča nevyhodia; odchod len po potvrdení. Správna
@@ -5362,8 +5812,9 @@ function runSelftest(){
     S.renderSig=null; S.lastPhaseRendered=null; S.options=null;
     renderRoom(true);
     check("v miestnosti nie je možnosť vytvoriť vlastnú miestnosť",
-      app.innerHTML.indexOf("Vytvoriť")<0 && !!$("#leave-btn") &&
-      $("#leave-btn").className.indexOf("leave-link")>=0);
+      app.innerHTML.indexOf("Vytvoriť")<0);
+    check("počas prehrávania nie je vidieť odchod z miestnosti",
+      !$("#leave-btn") && !$("#close-btn"));
     /* zlá odpoveď iného hráča */
     handleGameEvent({ type:"answerWrong", id:"w1", playerId:"p1",
       name:"Host", points:-150, timeout:false });
@@ -5399,6 +5850,8 @@ function runSelftest(){
       hideCelebration();
       /* jedno ťuknutie na Opustiť = len potvrdenie */
       var leaveBtn=$("#leave-btn");
+      check("po odhalení je odchod znova dostupný (malý odkaz)",
+        !!leaveBtn && leaveBtn.className.indexOf("leave-link")>=0);
       leaveBtn.dispatchEvent(new MouseEvent("pointerdown",{ bubbles:true }));
       leaveBtn.dispatchEvent(new MouseEvent("click",{ bubbles:true, detail:1 }));
       check("jedno ťuknutie na Opustiť hráča nevyhodí, ukáže potvrdenie",
@@ -5431,7 +5884,13 @@ function runSelftest(){
       leaveBtn.dispatchEvent(new MouseEvent("pointerdown",{ bubbles:true }));
       leaveBtn.dispatchEvent(new MouseEvent("click",{ bubbles:true, detail:1 }));
       var yes=$("#confirm-yes");
-      yes.dispatchEvent(new MouseEvent("pointerdown",{ bubbles:true }));
+      /* druhé ťuknutie hneď po otvorení dialógu nič nepotvrdí */
+      yes.dispatchEvent(new MouseEvent("pointerdown",{ bubbles:true, detail:1 }));
+      yes.dispatchEvent(new MouseEvent("click",{ bubbles:true, detail:1 }));
+      check("potvrdenie v ochrannej lehote odchod neodsúhlasí",
+        !$("#confirm-overlay").classList.contains("hidden") && S.view==="room");
+      S.confirmShownAt=Date.now()-CONFIRM_GUARD_MS-50;
+      yes.dispatchEvent(new MouseEvent("pointerdown",{ bubbles:true, detail:1 }));
       yes.dispatchEvent(new MouseEvent("click",{ bubbles:true, detail:1 }));
       return new Promise(function(r){ setTimeout(r,80); });
     }).then(function(){

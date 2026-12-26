@@ -154,12 +154,108 @@
     flex:1;min-width:96px;border:1px solid var(--line);background:var(--panel2);color:var(--text);
     border-radius:999px;padding:11px 10px;font-weight:800;font-size:.95rem;cursor:pointer;min-height:46px;
   }
+  /* Odchod z miestnosti: malé nenápadné tlačidlo, nikdy veľké
+     tlačidlo, na ktoré sa dá omylom ťuknúť počas hry. */
+  .leave-wrap{text-align:center;margin-top:26px}
+  .leave-link{
+    background:none;border:0;color:#8a8a96;font-size:.92rem;font-weight:700;
+    cursor:pointer;padding:12px 18px;min-height:44px;text-decoration:underline;
+    text-underline-offset:3px;
+  }
+  .leave-link:active{color:var(--red)}
+  /* Potvrdenie odchodu / zatvorenia miestnosti */
+  .confirm-overlay{
+    position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.72);
+    display:flex;align-items:center;justify-content:center;padding:20px;
+  }
+  .confirm-box{
+    background:var(--panel);border:1px solid var(--line);border-radius:20px;
+    padding:24px 20px;max-width:420px;width:100%;text-align:center;
+    box-shadow:0 24px 60px rgba(0,0,0,.6);
+  }
+  .confirm-box h2{font-size:1.35rem;margin-bottom:8px}
+  .confirm-box p{color:var(--muted);margin:0 0 20px}
+  .confirm-box .btn{margin-top:10px}
+  /* Oslava správnej odpovede na celej obrazovke */
+  #fx-canvas{position:fixed;inset:0;z-index:80;pointer-events:none}
+  .celebration{
+    position:fixed;inset:0;z-index:85;display:flex;align-items:center;justify-content:center;
+    padding:20px;pointer-events:none;text-align:center;
+  }
+  .celebration .inner{
+    background:rgba(8,42,20,.92);border:2px solid var(--green);border-radius:26px;
+    padding:28px 26px;max-width:min(520px,94vw);width:100%;
+    box-shadow:0 0 70px rgba(30,215,96,.55),0 24px 60px rgba(0,0,0,.6);
+    animation:celebrate-pop .45s cubic-bezier(.2,1.6,.4,1);
+  }
+  .celebration.wrong .inner{
+    background:rgba(52,10,10,.94);border-color:var(--red);
+    box-shadow:0 0 60px rgba(255,90,90,.45),0 24px 60px rgba(0,0,0,.6);
+  }
+  .celebration .big-check{
+    width:92px;height:92px;margin:0 auto 12px;border-radius:50%;
+    background:var(--green);color:#052a10;font-size:3.4rem;font-weight:900;
+    display:flex;align-items:center;justify-content:center;line-height:1;
+    animation:check-spin .6s cubic-bezier(.2,1.6,.4,1);
+  }
+  .celebration.wrong .big-check{background:var(--red);color:#2a0505}
+  .celebration .who{font-size:1.9rem;font-weight:900;line-height:1.2;overflow-wrap:anywhere}
+  .celebration .points{font-size:2.4rem;font-weight:900;color:var(--amber);margin-top:6px;font-variant-numeric:tabular-nums}
+  .celebration.wrong .points{color:var(--red)}
+  .celebration .song{font-size:1.15rem;font-weight:800;margin-top:12px;line-height:1.35}
+  .celebration .song .sub{display:block;color:var(--muted);font-size:1rem;font-weight:700}
+  @keyframes celebrate-pop{0%{transform:scale(.6);opacity:0}100%{transform:scale(1);opacity:1}}
+  @keyframes check-spin{0%{transform:scale(.3) rotate(-40deg)}100%{transform:scale(1) rotate(0)}}
+  body.shake{animation:screen-shake .45s ease}
+  @keyframes screen-shake{
+    0%,100%{transform:translateX(0)}15%{transform:translateX(-12px)}
+    30%{transform:translateX(11px)}45%{transform:translateX(-9px)}
+    60%{transform:translateX(8px)}75%{transform:translateX(-5px)}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .celebration .inner,.celebration .big-check,body.shake{animation:none}
+  }
+  /* Veľké odhalenie po kole + zvýraznenie víťaza v skóre */
+  .reveal .winner-line{font-size:1.7rem;font-weight:900;color:var(--green);line-height:1.25;overflow-wrap:anywhere}
+  .reveal .winner-pts{font-size:2.1rem;font-weight:900;color:var(--amber);margin:4px 0 14px;font-variant-numeric:tabular-nums}
+  .reveal .artist{font-size:2rem}
+  .reveal .title{font-size:1.45rem}
+  .player.winner{border-color:var(--green);background:#12301c;box-shadow:0 0 22px rgba(30,215,96,.35)}
+  .player.winner .score{color:var(--green);font-size:1.4rem}
+  .seg button{overflow-wrap:anywhere;line-height:1.2}
+  /* Vlastné okruhy pesničiek */
+  .custom-row{
+    display:flex;align-items:center;gap:10px;background:var(--panel2);
+    border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:8px 0;
+  }
+  .custom-row .nm{font-weight:800;flex:1;min-width:0;overflow-wrap:anywhere}
+  .custom-row .sub{color:var(--muted);font-size:.85rem;font-weight:600}
+  .mini-btn{
+    border:1px solid var(--line);background:var(--panel);color:var(--text);
+    border-radius:999px;padding:9px 14px;font-weight:800;font-size:.9rem;
+    cursor:pointer;min-height:44px;flex:none;
+  }
+  .mini-btn:disabled{opacity:.45;cursor:not-allowed}
+  .mini-btn.danger{color:var(--red)}
+  .search-row{display:flex;gap:8px}
+  .search-row input{flex:1;min-width:0}
+  .search-row .btn{width:auto;flex:none;padding-left:22px;padding-right:22px}
 </style>
 </head>
 <body>
 <main id="app"></main>
 <div id="toast" class="toast hidden" role="status"></div>
 <div id="conn-banner" class="conn-banner hidden" role="status">Pripojenie sa obnovuje…</div>
+<canvas id="fx-canvas" class="hidden" aria-hidden="true"></canvas>
+<div id="celebration" class="celebration hidden" role="alert" aria-live="assertive"></div>
+<div id="confirm-overlay" class="confirm-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+  <div class="confirm-box">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-body"></p>
+    <button class="btn btn-green" id="confirm-stay">Zostať v miestnosti</button>
+    <button class="btn btn-red" id="confirm-yes"></button>
+  </div>
+</div>
 <audio id="player-audio" preload="auto" playsinline></audio>
 <script>
 /* qrcode-generator 1.4.4 (MIT, Kazuhiko Arase) – vložené priamo
@@ -192,10 +288,10 @@ var TRACKS = [[1,"Abraxas","Karel drogy nebere",1982,"a","1387658391","SK"],[1,"
 
 var TIMING = {
   countdownMs: 3500, resumeMs: 1800, answerMs: 7000, previewMs: 30000,
-  loadingTimeoutMs: 15000, maxPlayers: 8, wrongPenalty: 150
+  loadingTimeoutMs: 15000, maxPlayers: 12, wrongPenalty: 150
 };
 var MODES = {
-  free:  { name:"Voľná hra", desc:"2–8 hráčov, každý sám za seba" },
+  free:  { name:"Každý sám za seba", desc:"2–12 hráčov, každý hrá sám za seba. Miestnosť nemusí byť plná – stačia dvaja a hostiteľ môže začať, keď ste pripravení." },
   duel:  { name:"1 vs 1", desc:"dvaja hráči proti sebe" },
   teams: { name:"2 vs 2", desc:"dva tímy po dvoch" }
 };
@@ -222,7 +318,51 @@ function pointsForTime(elapsedMs){
 function trackLabel(t){ return t[1] + " – " + t[2]; }
 function categoryName(id){
   for (var i=0;i<CATEGORIES.length;i++) if (CATEGORIES[i].id===id) return CATEGORIES[i].name;
-  return id;
+  var cc=customCategoryById(id);
+  if (cc) return cc.name;
+  return (typeof id==="string" && id.indexOf("custom-")===0) ? "Vlastný okruh" : id;
+}
+function categoryNameFor(names, id){
+  if (names && names[id]) return names[id];
+  return categoryName(id);
+}
+function trackObjLabel(t){ return t.artist + " – " + t.title; }
+
+/* Vlastné okruhy pesničiek: uložené len v prehliadači hostiteľa
+   (localStorage). Hosť ich u seba mať nemusí – hostiteľ pošle
+   zoznam skladieb v nastavení miestnosti a možnosti odpovedí
+   skladá jeho engine rovnako ako z hotových kategórií. */
+var MIN_CUSTOM_TRACKS = 10;
+var customCatsCache = null;
+function loadCustomCategories(){
+  if (customCatsCache) return customCatsCache;
+  var out=[];
+  try{
+    var raw=JSON.parse(localStorage.getItem("ps-custom-cats")||"[]");
+    if (Array.isArray(raw)) raw.forEach(function(c){
+      if (!c || typeof c.id!=="string" || typeof c.name!=="string" ||
+          !Array.isArray(c.tracks)) return;
+      var tracks=c.tracks.filter(function(t){
+        return t && t.artist && t.title && t.id;
+      }).map(function(t){
+        return { artist:String(t.artist).slice(0,80),
+                 title:String(t.title).slice(0,120),
+                 year:+t.year||0, id:String(t.id), country:t.country||"SK" };
+      });
+      if (tracks.length) out.push({ id:c.id, name:c.name.slice(0,40), tracks:tracks });
+    });
+  }catch(e){}
+  customCatsCache=out;
+  return out;
+}
+function saveCustomCategories(list){
+  customCatsCache=list;
+  try{ localStorage.setItem("ps-custom-cats", JSON.stringify(list)); }catch(e){}
+}
+function customCategoryById(id){
+  var list=loadCustomCategories();
+  for (var i=0;i<list.length;i++) if (list[i].id===id) return list[i];
+  return null;
 }
 var toastTimer = null;
 function toast(msg){
@@ -243,6 +383,30 @@ function createHostEngine(opts){
   var rng = opts.rng || Math.random;
   var now = opts.now || function(){ return Date.now(); };
 
+  /* Jednotný zoznam: hotové kategórie + vlastné okruhy hostiteľa.
+     Indexy v hre (playlist, možnosti) mieria sem, takže vlastný
+     okruh funguje pre hostí úplne rovnako ako hotová kategória. */
+  var allTracks = TRACKS.map(function(t){
+    return { catId:CATEGORIES[t[0]].id, artist:t[1], title:t[2], year:t[3],
+             provider:t[4], id:t[5], country:t[6]||"SK" };
+  });
+  (config.customCategories||[]).forEach(function(cc){
+    (cc.tracks||[]).forEach(function(t){
+      allTracks.push({ catId:cc.id, artist:t.artist, title:t.title,
+        year:t.year||0, provider:"a", id:String(t.id), country:t.country||"SK" });
+    });
+  });
+  var categoryNames = {};
+  config.categories.forEach(function(id){
+    var found=null;
+    CATEGORIES.forEach(function(c){ if (c.id===id) found=c.name; });
+    (config.customCategories||[]).forEach(function(cc){
+      if (cc.id===id) found=cc.name;
+    });
+    categoryNames[id]=found||id;
+  });
+  function catNameLocal(id){ return categoryNames[id]||id; }
+
   var players = [];           /* poradie pripojenia */
   var byToken = {};
   var nextId = 1;
@@ -260,8 +424,8 @@ function createHostEngine(opts){
   function clearTimers(){ timers.forEach(clearTimeout); timers=[]; }
   function pool(){
     var out=[];
-    for (var i=0;i<TRACKS.length;i++)
-      if (config.categories.indexOf(CATEGORIES[TRACKS[i][0]].id) >= 0) out.push(i);
+    for (var i=0;i<allTracks.length;i++)
+      if (config.categories.indexOf(allTracks[i].catId) >= 0) out.push(i);
     return out;
   }
   function buzzKey(p){ return config.mode==="free" ? "p:"+p.id : "t:"+(p.team==null?0:p.team); }
@@ -280,10 +444,11 @@ function createHostEngine(opts){
   function publicState(){
     var st = {
       type:"state", phase:phase, mode:config.mode,
-      categories:config.categories, songCount:config.songCount,
+      categories:config.categories, categoryNames:categoryNames,
+      maxPlayers:timing.maxPlayers, songCount:config.songCount,
       hostName:config.hostName,
       roundIndex:roundIndex, totalSongs:playlist.length || config.songCount,
-      categoryName: round ? categoryName(round.categoryId) : null,
+      categoryName: round ? catNameLocal(round.categoryId) : null,
       songKey: round ? round.key : null,
       songUrl: round ? round.url : null,
       elapsedBaseMs: elapsedBaseMs,
@@ -330,11 +495,18 @@ function createHostEngine(opts){
     });
   }
   function broadcastState(){ opts.broadcast(publicState()); if (opts.onState) opts.onState(publicState()); }
+  /* Udalosť pre všetkých vrátane hostiteľa (zlá odpoveď: otras,
+     vibrácie a zvuk na každom telefóne). */
+  function broadcastEvent(msg){
+    opts.broadcast(msg);
+    if (opts.onEvent) opts.onEvent(msg);
+  }
   function sendTo(p, msg){ if (p && !p.isHost) opts.send(p.id, msg); }
 
   function roomInfo(){
     return { type:"roomInfo", mode:config.mode, hostName:config.hostName,
-      categories:config.categories, songCount:config.songCount, phase:phase,
+      categories:config.categories, categoryNames:categoryNames,
+      maxPlayers:timing.maxPlayers, songCount:config.songCount, phase:phase,
       playerCount:players.length,
       teamCounts:[players.filter(function(p){return p.team===0;}).length,
                   players.filter(function(p){return p.team===1;}).length] };
@@ -342,7 +514,7 @@ function createHostEngine(opts){
 
   function checkJoin(team, isReconnect){
     if (!isReconnect && players.length >= timing.maxPlayers)
-      return "Miestnosť je plná (8 hráčov).";
+      return "Miestnosť je plná ("+timing.maxPlayers+" hráčov).";
     if (config.mode==="free") return null;
     var cap = config.mode==="duel" ? 1 : 2;
     var inTeam = players.filter(function(p){ return p.team===team; }).length;
@@ -355,7 +527,7 @@ function createHostEngine(opts){
     var t0=players.filter(function(p){return p.team===0;}).length;
     var t1=players.filter(function(p){return p.team===1;}).length;
     if (config.mode==="free"){
-      if (players.length<2) return "Voľná hra potrebuje aspoň 2 hráčov (teraz "+players.length+"). Počkaj, kým sa pripojí aspoň jeden hosť cez odkaz alebo QR kód.";
+      if (players.length<2) return "Každý sám za seba potrebuje aspoň 2 hráčov (teraz "+players.length+" z "+timing.maxPlayers+"). Počkaj, kým sa pripojí aspoň jeden hosť cez odkaz alebo QR kód.";
       return null;
     }
     if (config.mode==="duel"){
@@ -363,7 +535,7 @@ function createHostEngine(opts){
       return null;
     }
     if (t0!==2||t1!==2) return "2 vs 2 potrebuje presne dvoch hráčov v každom tíme (teraz "+t0+" vs "+t1+")." +
-      (players.length===2 ? " Ak ste len dvaja, vytvor namiesto toho 1 vs 1 alebo voľnú hru." : "");
+      (players.length===2 ? " Ak ste len dvaja, vytvor namiesto toho 1 vs 1 alebo režim Každý sám za seba." : "");
     return null;
   }
 
@@ -380,7 +552,8 @@ function createHostEngine(opts){
 
   function welcome(p){
     sendTo(p, { type:"welcome", playerId:p.id, mode:config.mode,
-      categories:config.categories, songCount:config.songCount, hostName:config.hostName });
+      categories:config.categories, categoryNames:categoryNames,
+      songCount:config.songCount, hostName:config.hostName });
     if (round && round.url && phase!=="lobby" && phase!=="finished")
       sendTo(p, songMsg());
     if (phase==="buzzed" && activeBuzz && activeBuzz.playerId===p.id)
@@ -389,32 +562,33 @@ function createHostEngine(opts){
   }
   function songMsg(){
     return { type:"song", key:round.key, url:round.url,
-      categoryName:categoryName(round.categoryId),
+      categoryName:catNameLocal(round.categoryId),
       roundIndex:roundIndex, totalSongs:playlist.length };
   }
   function optionsMsg(){
     return { type:"options", key:round.key,
-      options: round.optionIdxs.map(function(i){ return trackLabel(TRACKS[i]); }),
+      options: round.optionIdxs.map(function(i){ return trackObjLabel(allTracks[i]); }),
       answerMsLeft: Math.max(0, activeBuzz.deadlineMs - now()) };
   }
 
   /* ---- tok pesničky ---- */
   function buildOptions(trackIdx){
-    var cat = TRACKS[trackIdx][0];
+    var cat = allTracks[trackIdx].catId;
     var sameCat=[], other=[];
-    for (var i=0;i<TRACKS.length;i++){
+    for (var i=0;i<allTracks.length;i++){
       if (i===trackIdx) continue;
-      if (trackLabel(TRACKS[i])===trackLabel(TRACKS[trackIdx])) continue;
-      (TRACKS[i][0]===cat ? sameCat : other).push(i);
+      if (config.categories.indexOf(allTracks[i].catId)<0) continue;
+      if (trackObjLabel(allTracks[i])===trackObjLabel(allTracks[trackIdx])) continue;
+      (allTracks[i].catId===cat ? sameCat : other).push(i);
     }
     var picks=[], seenArtist={};
-    seenArtist[TRACKS[trackIdx][1]]=true;
+    seenArtist[allTracks[trackIdx].artist]=true;
     var shuffled = shuffle(sameCat, rng).concat(shuffle(other, rng));
     for (var k=0;k<shuffled.length && picks.length<3;k++){
       var idx=shuffled[k];
-      if (seenArtist[TRACKS[idx][1]] && picks.length<2) continue;
+      if (seenArtist[allTracks[idx].artist] && picks.length<2) continue;
       if (picks.indexOf(idx)>=0) continue;
-      picks.push(idx); seenArtist[TRACKS[idx][1]]=true;
+      picks.push(idx); seenArtist[allTracks[idx].artist]=true;
     }
     return shuffle([trackIdx].concat(picks), rng);
   }
@@ -425,11 +599,11 @@ function createHostEngine(opts){
     round = { trackIdx:trackIdx, optionIdxs:buildOptions(trackIdx),
       buzzedKeys:[], revision:replacements,
       key: roundIndex+":"+replacements+":"+randHex(3),
-      url:null, categoryId:CATEGORIES[TRACKS[trackIdx][0]].id };
+      url:null, categoryId:allTracks[trackIdx].catId };
     players.forEach(function(p){ p.audioError=null; p.audioErrorKey=null; });
     phase="loading"; broadcastState();
     var myKey=round.key;
-    opts.fetchPreview(TRACKS[trackIdx]).then(function(url){
+    opts.fetchPreview(allTracks[trackIdx]).then(function(url){
       if (closed || !round || round.key!==myKey) return;
       round.url=url;
       opts.broadcast(songMsg());
@@ -483,13 +657,15 @@ function createHostEngine(opts){
     });
   }
   function revealData(winner, points, note){
-    var t = TRACKS[round.trackIdx];
-    return { artist:t[1], title:t[2], year:t[3]||null,
-      categoryName:categoryName(round.categoryId),
+    var t = allTracks[round.trackIdx];
+    return { id: round.key+":"+(winner?winner.id:"none"),
+      kind: winner ? "correct" : "nobody",
+      artist:t.artist, title:t.title, year:t.year||null,
+      categoryName:catNameLocal(round.categoryId),
       winnerName: winner ? winner.name : null,
       winnerId: winner ? winner.id : null,
       points: points, note: note||null,
-      correctLabel: trackLabel(t) };
+      correctLabel: trackObjLabel(t) };
   }
   function finishSongNobody(){
     clearTimers(); activeBuzz=null;
@@ -503,8 +679,12 @@ function createHostEngine(opts){
     var list=Object.keys(keys);
     return list.length>0 && list.every(function(k){ return round.buzzedKeys.indexOf(k)>=0; });
   }
-  function buzzFail(p, note){
+  function buzzFail(p, note, isTimeout){
     p.score -= timing.wrongPenalty; p.wrong++; p.streak=0;
+    broadcastEvent({ type:"answerWrong",
+      id:(round?round.key:"")+":"+p.id+":"+now(),
+      playerId:p.id, name:p.name, points:-timing.wrongPenalty,
+      timeout:!!isTimeout });
     activeBuzz=null;
     if (allConnectedBuzzed()){
       clearTimers(); playingSinceMs=null;
@@ -535,7 +715,7 @@ function createHostEngine(opts){
     broadcastState();
     later(timing.answerMs, function(){
       if (phase==="buzzed" && activeBuzz && activeBuzz.playerId===p.id)
-        buzzFail(p, p.name+" nestihol odpovedať (−"+timing.wrongPenalty+").");
+        buzzFail(p, p.name+" nestihol odpovedať (−"+timing.wrongPenalty+").", true);
     });
   }
   function handleAnswer(p, msg){
@@ -691,7 +871,9 @@ function jsonp(url, timeoutMs){
   });
 }
 function fetchPreviewUrl(track){
-  var provider=track[4], id=track[5], country=track[6]||"SK";
+  var provider=Array.isArray(track)?track[4]:track.provider;
+  var id=Array.isArray(track)?track[5]:track.id;
+  var country=(Array.isArray(track)?track[6]:track.country)||"SK";
   if (provider==="a"){
     return jsonp("https://itunes.apple.com/lookup?id="+encodeURIComponent(id)+
                  "&country="+encodeURIComponent(country)).then(function(data){
@@ -759,7 +941,9 @@ function audioTestHtml(){
   return '<div class="audio-test" role="group" aria-label="Test zvuku slúchadiel">'
     +'<button type="button" data-audio-test="left">Test: ľavé</button>'
     +'<button type="button" data-audio-test="right">Test: pravé</button>'
-    +'<button type="button" data-audio-test="both">Test: obe</button></div>'
+    +'<button type="button" data-audio-test="both">Test: obe</button>'
+    +'<button type="button" data-vibrate-toggle aria-pressed="'+S.vibrateOn+'">'
+    +(S.vibrateOn?"Vibrácie: zapnuté":"Vibrácie: vypnuté")+'</button></div>'
     +'<p class="muted small" style="margin:4px 0 0">Ukážky sa prehrávajú stereo priamo v telefóne. Ak aj test „obe“ hrá len '
     +'v jednom slúchadle, telefón posiela zvuk ako hovor cez Bluetooth – pomôže znova pripojiť '
     +'slúchadlá, prípadne hrať z reproduktora telefónu.</p>';
@@ -767,6 +951,17 @@ function audioTestHtml(){
 function bindAudioTest(root){
   Array.prototype.forEach.call((root||document).querySelectorAll("[data-audio-test]"), function(b){
     b.addEventListener("click", function(){ playStereoTest(b.getAttribute("data-audio-test")); });
+  });
+  Array.prototype.forEach.call((root||document).querySelectorAll("[data-vibrate-toggle]"), function(b){
+    b.addEventListener("click", function(){
+      S.vibrateOn=!S.vibrateOn;
+      try{ localStorage.setItem("ps-vibrate", S.vibrateOn?"1":"0"); }catch(e){}
+      b.textContent=S.vibrateOn?"Vibrácie: zapnuté":"Vibrácie: vypnuté";
+      b.setAttribute("aria-pressed", S.vibrateOn);
+      if (S.vibrateOn) vibratePhone([60]);
+      toast(S.vibrateOn?"Vibrácie pri odpovediach sú zapnuté."
+                       :"Vibrácie pri odpovediach sú vypnuté.");
+    });
   });
 }
 /* MediaSession: telefón má zvuk brať ako prehrávanie hudby
@@ -883,7 +1078,12 @@ var S = {
   lastCreateConfig:null, lastCreateExistingId:null, lastCreateBroker:null,
   lastHostName:"",
   connectCancel:null, guestCancel:null, connectTimers:[],
-  joinAckTimer:null, selftest:false
+  joinAckTimer:null, selftest:false,
+  /* ochrana pred omylným odchodom + oslava odpovedí */
+  historyGuard:false, allowLeave:false, confirmAction:null, confirmShownAt:0,
+  vibrateOn:true, lastVibration:null, lastFx:null, lastConfetti:0,
+  lastCelebration:null, lastWrongFx:null, celebratedId:null, wrongFxId:null,
+  celebrationTimer:null, revealAt:0, revealTimer:null
 };
 /* Ako dlho po zobrazení možností sa odpoveď neprijíma. Bzučiak
    reaguje na pointerdown, možnosti sa teda vykreslia ešte pod
@@ -906,7 +1106,239 @@ var audio = createAudioCtl($("#player-audio"), {
   },
   onPlayBlocked:function(){ toast("Zvuk sa nepodarilo spustiť. Ťukni na obrazovku a skús znova."); }
 });
-document.addEventListener("pointerdown", function(){ /* odblokovanie po geste */ }, { once:true });
+try{ S.vibrateOn = localStorage.getItem("ps-vibrate")!=="0"; }catch(e){}
+
+/* ================= Oslava odpovedí na všetkých telefónoch =================
+   Správna odpoveď: veľký banner cez celú obrazovku, konfety,
+   oslavné vibrácie a krátka fanfára. Zlá: červený banner, otras
+   obrazovky, dvojité zavibrovanie a chybový tón. Vibrácie idú
+   cez navigator.vibrate (Android); kde nie sú podporované
+   (iPhone Safari), hra funguje ďalej bez nich. */
+function vibratePhone(pattern){
+  S.lastVibration=pattern.slice();
+  if (!S.vibrateOn) return false;
+  try{
+    if (navigator.vibrate) return !!navigator.vibrate(pattern);
+  }catch(e){}
+  return false;
+}
+var fxCtx=null;
+function ensureFxCtx(){
+  try{
+    if (!fxCtx){
+      var AC=window.AudioContext||window.webkitAudioContext;
+      if (AC) fxCtx=new AC();
+    }
+    if (fxCtx && fxCtx.state==="suspended") fxCtx.resume();
+  }catch(e){}
+  return fxCtx;
+}
+document.addEventListener("pointerdown", function(){ ensureFxCtx(); });
+function playFx(kind){
+  S.lastFx={ kind:kind, muted:audio.isMuted() };
+  if (audio.isMuted()) return;
+  var ctx=ensureFxCtx();
+  if (!ctx) return;
+  try{
+    var notes = kind==="correct"
+      ? [[523.25,0],[659.25,.09],[783.99,.18],[1046.5,.27]]
+      : [[220,0],[164.81,.16]];
+    notes.forEach(function(n){
+      var o=ctx.createOscillator(), g=ctx.createGain();
+      var t0=ctx.currentTime+n[1];
+      o.type=kind==="correct"?"triangle":"square";
+      o.frequency.setValueAtTime(n[0], t0);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(kind==="correct"?0.22:0.12, t0+0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0+(kind==="correct"?0.34:0.3));
+      o.connect(g); g.connect(ctx.destination);
+      o.start(t0); o.stop(t0+0.4);
+    });
+  }catch(e){}
+}
+function confettiBurst(){
+  S.lastConfetti=0;
+  try{
+    if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    var canvas=$("#fx-canvas"); if(!canvas || !canvas.getContext) return;
+    var ctx=canvas.getContext("2d"); if(!ctx) return;
+    canvas.width=window.innerWidth; canvas.height=window.innerHeight;
+    canvas.classList.remove("hidden");
+    var colors=["#1ed760","#ffc531","#4da3ff","#ff5a8a","#ffffff","#b26bff"];
+    var parts=[];
+    for (var i=0;i<160;i++){
+      var angle=Math.random()*Math.PI*2, speed=4+Math.random()*11;
+      parts.push({ x:canvas.width/2+(Math.random()-.5)*canvas.width*.5,
+        y:canvas.height*0.38, vx:Math.cos(angle)*speed,
+        vy:Math.sin(angle)*speed-6, size:5+Math.random()*7,
+        color:colors[i%colors.length], rot:Math.random()*Math.PI,
+        vr:(Math.random()-.5)*.3 });
+    }
+    S.lastConfetti=parts.length;
+    var start=Date.now();
+    (function frame(){
+      var t=Date.now()-start;
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      parts.forEach(function(pt){
+        pt.x+=pt.vx; pt.y+=pt.vy; pt.vy+=0.32; pt.vx*=0.99; pt.rot+=pt.vr;
+        ctx.save(); ctx.translate(pt.x,pt.y); ctx.rotate(pt.rot);
+        ctx.globalAlpha=Math.max(0,1-t/2300);
+        ctx.fillStyle=pt.color;
+        ctx.fillRect(-pt.size/2,-pt.size/2,pt.size,pt.size*0.62);
+        ctx.restore();
+      });
+      if (t<2300) requestAnimationFrame(frame);
+      else { ctx.clearRect(0,0,canvas.width,canvas.height);
+             canvas.classList.add("hidden"); }
+    })();
+  }catch(e){}
+}
+function hideCelebration(){
+  clearTimeout(S.celebrationTimer);
+  var el=$("#celebration");
+  if (el){ el.classList.add("hidden"); el.innerHTML=""; }
+  document.body.classList.remove("shake");
+}
+function showCelebration(html, wrong, ms){
+  var el=$("#celebration"); if(!el) return;
+  el.className="celebration"+(wrong?" wrong":"");
+  el.innerHTML='<div class="inner">'+html+'</div>';
+  clearTimeout(S.celebrationTimer);
+  S.celebrationTimer=setTimeout(hideCelebration, ms);
+}
+function celebrateCorrect(reveal){
+  if (!reveal || !reveal.winnerName) return;
+  if (S.celebratedId===reveal.id) return;
+  S.celebratedId=reveal.id;
+  var mine=reveal.winnerId===S.myId;
+  S.lastCelebration={ name:reveal.winnerName, points:reveal.points, mine:mine };
+  showCelebration(
+    '<div class="big-check">✓</div>'
+    +'<div class="who">🎉 '+esc(reveal.winnerName)+' uhádol/a!</div>'
+    +'<div class="points" id="cel-points">+0 bodov</div>'
+    +'<div class="song">'+esc(reveal.artist)
+    +'<span class="sub">'+esc(reveal.title)+(reveal.year?' · '+reveal.year:'')+'</span></div>',
+    false, 3600);
+  confettiBurst();
+  vibratePhone(mine ? [120,50,120,50,280] : [80,40,80,40,160]);
+  playFx("correct");
+  /* animované pripočítanie bodov */
+  var ptsEl=$("#cel-points"), target=reveal.points, t0=Date.now();
+  (function count(){
+    if (!ptsEl || !document.body.contains(ptsEl)) return;
+    var k=Math.min(1,(Date.now()-t0)/700);
+    ptsEl.textContent="+"+Math.round(target*k)+" bodov";
+    if (k<1) requestAnimationFrame(count);
+  })();
+}
+function celebrateWrong(ev){
+  if (!ev || S.wrongFxId===ev.id) return;
+  S.wrongFxId=ev.id;
+  var mine=ev.playerId===S.myId;
+  S.lastWrongFx={ name:ev.name, points:ev.points, mine:mine };
+  showCelebration(
+    '<div class="big-check">✕</div>'
+    +'<div class="who">'+esc(ev.name)+(ev.timeout?" nestihol/a odpovedať":" neuhádol/a")+'</div>'
+    +'<div class="points">'+ev.points+' bodov</div>'
+    +'<div class="song"><span class="sub">Pesnička hrá ďalej pre ostatných.</span></div>',
+    true, 2600);
+  document.body.classList.remove("shake");
+  void document.body.offsetWidth; /* reštart animácie otrasu */
+  document.body.classList.add("shake");
+  setTimeout(function(){ document.body.classList.remove("shake"); }, 520);
+  vibratePhone(mine ? [220,80,220] : [90,60,90]);
+  playFx("wrong");
+}
+function handleGameEvent(msg){
+  if (msg && msg.type==="answerWrong") celebrateWrong(msg);
+}
+
+/* ================= Ochrana pred omylným odchodom =================
+   Kým je hráč v miestnosti, nikde nie je možnosť vytvoriť
+   vlastnú miestnosť ani návrat na úvod jedným ťuknutím.
+   Odchod len malým tlačidlom a vždy s potvrdením; tlačidlo
+   Späť aj zmena hashu hráča zadržia v miestnosti a ukážu
+   rovnaké potvrdenie. */
+function inRoom(){
+  return !!S.role && (S.joined || !!S.state || S.view==="room" ||
+    S.view==="join" || (S.role==="host" && !!S.engine));
+}
+function armHistoryGuard(){
+  if (S.historyGuard) return;
+  S.historyGuard=true;
+  try{ history.pushState({ psRoomGuard:true }, "", location.href); }catch(e){}
+}
+function askConfirm(title, body, confirmLabel, action, stayLabel){
+  S.confirmAction=action;
+  S.confirmShownAt=Date.now();
+  $("#confirm-title").textContent=title;
+  $("#confirm-body").textContent=body;
+  $("#confirm-yes").textContent=confirmLabel;
+  $("#confirm-stay").textContent=stayLabel||"Zostať v miestnosti";
+  $("#confirm-overlay").classList.remove("hidden");
+}
+function closeConfirm(){
+  S.confirmAction=null;
+  var el=$("#confirm-overlay");
+  if (el) el.classList.add("hidden");
+}
+(function bindConfirm(){
+  var yes=$("#confirm-yes"), stay=$("#confirm-stay");
+  if (!yes || !stay) return;
+  [yes,stay].forEach(function(b){
+    b.addEventListener("pointerdown", function(){ b._pdAt=Date.now(); });
+  });
+  function fresh(b,e){
+    /* click bez nového dotyku po zobrazení dialógu je zvyšok
+       predchádzajúceho ťuknutia a nesmie nič potvrdiť */
+    return e.detail===0 || (b._pdAt && b._pdAt>=S.confirmShownAt);
+  }
+  stay.addEventListener("click", function(e){ if (fresh(stay,e)) closeConfirm(); });
+  yes.addEventListener("click", function(e){
+    if (!fresh(yes,e)) return;
+    var action=S.confirmAction;
+    closeConfirm();
+    if (action) action();
+  });
+})();
+function requestLeaveRoom(){
+  var phase=S.state?S.state.phase:null;
+  var inGame=phase && phase!=="lobby" && phase!=="finished";
+  askConfirm("Naozaj chceš odísť z miestnosti?",
+    inGame
+      ? "Hra práve beží! Ak odídeš, prídeš o svoje miesto aj body a do tejto hry sa už nevrátiš."
+      : "Prídeš o svoje miesto a body.",
+    "Áno, odísť",
+    function(){
+      S.allowLeave=true;
+      sendGuest({ type:"leave" });
+      try{ sessionStorage.removeItem("ps-name-"+S.roomId); }catch(e){}
+      goHome();
+    });
+}
+function requestCloseRoom(){
+  var phase=S.state?S.state.phase:null;
+  var inGame=phase && phase!=="lobby" && phase!=="finished";
+  askConfirm("Naozaj zavrieť miestnosť?",
+    inGame
+      ? "Hra práve beží a zavretím sa skončí všetkým hráčom. Toto sa nedá vrátiť."
+      : "Miestnosť sa zavrie všetkým hráčom a hra sa skončí.",
+    "Áno, zavrieť miestnosť",
+    function(){
+      S.allowLeave=true;
+      if (S.engine) S.engine.close();
+      try{ sessionStorage.removeItem("ps-host-room");
+           sessionStorage.removeItem("ps-host-config");
+           sessionStorage.removeItem("ps-host-broker"); }catch(e){}
+      goHome();
+    });
+}
+window.addEventListener("popstate", function(){
+  if (S.allowLeave || !inRoom()) return;
+  /* Späť počas miestnosti/hry: zadrž hráča a opýtaj sa */
+  try{ history.pushState({ psRoomGuard:true }, "", location.href); }catch(e){}
+  if (S.role==="host") requestCloseRoom(); else requestLeaveRoom();
+});
 
 function inviteUrlFor(roomId, brokerIdx){
   return location.href.split("#")[0] + "#room=" + roomId + "&b=" + (brokerIdx||0);
@@ -1199,6 +1631,8 @@ var mqttClientFactory=createMqttClient;
 /* ---------- domovská obrazovka (vytvorenie miestnosti) ---------- */
 var homeSel = { categories:["sk-klasiky","cs-hity"], mode:"free", songCount:10 };
 function categoryCount(id){
+  var cc=customCategoryById(id);
+  if (cc) return cc.tracks.length;
   var idx = CATEGORIES.findIndex(function(c){ return c.id===id; });
   return TRACKS.filter(function(t){ return t[0]===idx; }).length;
 }
@@ -1211,6 +1645,17 @@ function renderHome(errorText){
     var on = homeSel.categories.indexOf(c.id)>=0;
     return '<button type="button" class="chip'+(on?" on":"")+'" data-cat="'+c.id+'" aria-pressed="'+on+'">'
       + esc(c.name)+' <span class="cnt">'+categoryCount(c.id)+'</span></button>';
+  }).join("")
+  + loadCustomCategories().map(function(c){
+    var on = homeSel.categories.indexOf(c.id)>=0;
+    return '<button type="button" class="chip'+(on?" on":"")+'" data-cat="'+esc(c.id)+'" aria-pressed="'+on+'">'
+      + esc(c.name)+' <span class="cnt">vlastný · '+c.tracks.length+'</span></button>';
+  }).join("");
+  var customListHtml = loadCustomCategories().map(function(c){
+    return '<div class="custom-row"><span class="nm">'+esc(c.name)
+      +'<div class="sub">'+c.tracks.length+' pesničiek · uložené v tomto prehliadači</div></span>'
+      +'<button type="button" class="mini-btn" data-custom-edit="'+esc(c.id)+'">Upraviť</button>'
+      +'<button type="button" class="mini-btn danger" data-custom-delete="'+esc(c.id)+'">Zmazať</button></div>';
   }).join("");
   var modes = Object.keys(MODES).map(function(m){
     return '<button type="button" data-mode="'+m+'" class="'+(homeSel.mode===m?"on":"")+'">'+MODES[m].name+'</button>';
@@ -1240,11 +1685,39 @@ function renderHome(errorText){
     +   '<button class="btn btn-green" id="create-btn">Vytvoriť miestnosť</button>'
     +   '<p class="muted small">Miestnosť beží v tvojom prehliadači – nechaj túto stránku otvorenú počas celej hry. Hrá 30-sekundová ukážka priamo v telefóne každého hráča, bez Spotify. Výstrih je pevný od poskytovateľa a nemusí začínať od začiatku pesničky.</p>'
     + '</div>'
+    + '<div class="card"><h2>Moje okruhy pesničiek</h2>'
+    + '<p class="muted" style="margin-top:0">Vytvor si vlastný okruh z akýchkoľvek pesničiek – vyhľadaj ich, '
+    + 'pridaj aspoň '+MIN_CUSTOM_TRACKS+' s ukážkou a okruh sa uloží v tomto prehliadači. '
+    + 'Pri tvorení miestnosti ho vyberieš medzi kategóriami a môžeš ho kombinovať s hotovými. '
+    + 'Hostia okruh u seba mať nemusia.</p>'
+    + customListHtml
+    + '<button class="btn btn-ghost" id="custom-new-btn">+ Vytvoriť vlastný okruh</button></div>'
     + '<div class="card"><h2>Si hosť?</h2>'
     + '<p class="muted">Potrebuješ odkaz alebo QR kód od hostiteľa. Otvor ho v prehliadači telefónu a zadaj len svoje meno – žiadny kód miestnosti sa nezadáva.</p></div>'
     + '<div class="card"><h2>Zvuk slúchadiel</h2>'+audioTestHtml()+'</div>';
   S.view="home"; S.renderSig=null; hideBanner();
   bindAudioTest(app);
+  $("#custom-new-btn").addEventListener("click", function(){ renderCustomEditor(null); });
+  Array.prototype.forEach.call(app.querySelectorAll("[data-custom-edit]"), function(b){
+    b.addEventListener("click", function(){
+      renderCustomEditor(b.getAttribute("data-custom-edit"));
+    });
+  });
+  Array.prototype.forEach.call(app.querySelectorAll("[data-custom-delete]"), function(b){
+    b.addEventListener("click", function(){
+      var id=b.getAttribute("data-custom-delete");
+      var cc=customCategoryById(id);
+      askConfirm("Zmazať okruh „"+(cc?cc.name:"")+"“?",
+        "Okruh aj jeho pesničky sa z tohto prehliadača zmažú. Toto sa nedá vrátiť.",
+        "Áno, zmazať",
+        function(){
+          saveCustomCategories(loadCustomCategories().filter(function(c){ return c.id!==id; }));
+          homeSel.categories=homeSel.categories.filter(function(x){ return x!==id; });
+          renderHome();
+          toast("Okruh bol zmazaný.");
+        }, "Zrušiť");
+    });
+  });
   function updateHint(){
     var names = homeSel.categories.map(categoryName).join(", ");
     var total = homeSel.categories.reduce(function(s,id){ return s+categoryCount(id); },0);
@@ -1287,8 +1760,147 @@ function renderHome(errorText){
     var btn=$("#create-btn");
     btn.disabled=true; btn.textContent="Vytváram miestnosť…";
     audio.unlock();
-    startCreateRoom({ hostName:name, categories:homeSel.categories.slice(),
+    var cats=homeSel.categories.filter(function(id){
+      return CATEGORIES.some(function(c){ return c.id===id; }) || !!customCategoryById(id);
+    });
+    startCreateRoom({ hostName:name, categories:cats,
+                 customCategories:loadCustomCategories().filter(function(c){
+                   return cats.indexOf(c.id)>=0;
+                 }),
                  mode:homeSel.mode, songCount:homeSel.songCount }, null);
+  });
+}
+
+/* ---------- editor vlastného okruhu pesničiek ----------
+   Vyhľadávanie cez Apple iTunes Search API (JSONP ako ukážky).
+   Pridať sa dá len skladba s overenou 30-sekundovou ukážkou;
+   pri hre sa ukážka načíta čerstvá cez lookup podľa ID. */
+var customEdit=null;
+function renderCustomEditor(editId){
+  var existing=editId?customCategoryById(editId):null;
+  customEdit={ id:existing?existing.id:null,
+    name:existing?existing.name:"",
+    tracks:existing?existing.tracks.slice():[],
+    results:[], query:"", error:"", searching:false };
+  S.view="custom"; S.renderSig=null; hideBanner();
+  drawCustomEditor();
+}
+function drawCustomEditor(){
+  var ed=customEdit; if(!ed) return;
+  var nameEl=$("#custom-name"), queryEl=$("#custom-query");
+  if (nameEl) ed.name=nameEl.value;
+  if (queryEl) ed.query=queryEl.value;
+  var missing=Math.max(0, MIN_CUSTOM_TRACKS-ed.tracks.length);
+  var resultsHtml=ed.results.map(function(t,i){
+    var added=ed.tracks.some(function(x){ return x.id===t.id; });
+    return '<div class="custom-row"><span class="nm">'+esc(t.artist)+' – '+esc(t.title)
+      +'<div class="sub">'+(t.year?t.year+' · ':'')+'ukážka overená</div></span>'
+      +'<button type="button" class="mini-btn" data-add-track="'+i+'" '+(added?"disabled":"")+'>'
+      +(added?"Pridaná ✓":"Pridať")+'</button></div>';
+  }).join("");
+  var tracksHtml=ed.tracks.map(function(t,i){
+    return '<div class="custom-row"><span class="nm">'+(i+1)+'. '+esc(t.artist)+' – '+esc(t.title)
+      +(t.year?'<div class="sub">'+t.year+'</div>':'')+'</span>'
+      +'<button type="button" class="mini-btn danger" data-remove-track="'+i+'">Odstrániť</button></div>';
+  }).join("");
+  app.innerHTML='<h1>Vlastný <span class="accent">okruh</span></h1>'
+    +'<div class="card">'
+    +'<label class="fld" for="custom-name">Názov okruhu</label>'
+    +'<input type="text" id="custom-name" maxlength="40" placeholder="napr. Naše svadobné hity" value="'+esc(ed.name)+'">'
+    +'<label class="fld" for="custom-query">Vyhľadať pesničku</label>'
+    +'<div class="search-row"><input type="text" id="custom-query" maxlength="80" '
+    +'placeholder="interpret alebo názov pesničky" value="'+esc(ed.query)+'">'
+    +'<button class="btn btn-green" id="custom-search-btn" '+(ed.searching?"disabled":"")+'>'
+    +(ed.searching?"Hľadám…":"Hľadať")+'</button></div>'
+    +(ed.error?'<div class="err">'+esc(ed.error)+'</div>':'')
+    +(resultsHtml?'<label class="fld">Nájdené pesničky</label>'+resultsHtml:'')
+    +'<label class="fld">Pesničky v okruhu ('+ed.tracks.length+')</label>'
+    +(tracksHtml||'<p class="muted">Zatiaľ žiadne. Vyhľadaj pesničku vyššie a pridaj ju.</p>')
+    +'<p class="'+(missing?"warn":"ok")+'" style="margin:14px 0">'
+    +(missing
+      ? 'Okruh potrebuje aspoň '+MIN_CUSTOM_TRACKS+' pesničiek – pridaj ešte '+missing+'.'
+      : 'Hotovo: okruh má '+ed.tracks.length+' pesničiek a dá sa uložiť.')
+    +'</p>'
+    +'<button class="btn btn-green" id="custom-save-btn" '
+    +((missing||!ed.name.trim())?"disabled":"")+'>Uložiť okruh</button>'
+    +'<div style="height:10px"></div>'
+    +'<button class="btn btn-ghost" id="custom-cancel-btn">Späť bez uloženia</button>'
+    +'</div>';
+  $("#custom-name").addEventListener("input", function(){
+    ed.name=this.value;
+    var save=$("#custom-save-btn");
+    if (save) save.disabled = ed.tracks.length<MIN_CUSTOM_TRACKS || !ed.name.trim();
+  });
+  $("#custom-search-btn").addEventListener("click", searchCustomTracks);
+  $("#custom-query").addEventListener("keydown", function(e){
+    if (e.key==="Enter"){ e.preventDefault(); searchCustomTracks(); }
+  });
+  Array.prototype.forEach.call(app.querySelectorAll("[data-add-track]"), function(b){
+    b.addEventListener("click", function(){
+      var t=ed.results[+b.getAttribute("data-add-track")];
+      if (t && !ed.tracks.some(function(x){ return x.id===t.id; })) ed.tracks.push(t);
+      drawCustomEditor();
+    });
+  });
+  Array.prototype.forEach.call(app.querySelectorAll("[data-remove-track]"), function(b){
+    b.addEventListener("click", function(){
+      ed.tracks.splice(+b.getAttribute("data-remove-track"),1);
+      drawCustomEditor();
+    });
+  });
+  $("#custom-cancel-btn").addEventListener("click", function(){
+    customEdit=null; renderHome();
+  });
+  $("#custom-save-btn").addEventListener("click", function(){
+    ed.name=$("#custom-name").value.trim();
+    if (!ed.name){ toast("Zadaj názov okruhu."); return; }
+    if (ed.tracks.length<MIN_CUSTOM_TRACKS){
+      toast("Okruh potrebuje aspoň "+MIN_CUSTOM_TRACKS+" pesničiek, máš "+ed.tracks.length+".");
+      return;
+    }
+    var list=loadCustomCategories().slice();
+    var id=ed.id||("custom-"+randHex(4));
+    var saved={ id:id, name:ed.name.slice(0,40), tracks:ed.tracks.slice() };
+    var at=list.findIndex(function(c){ return c.id===id; });
+    if (at>=0) list[at]=saved; else list.push(saved);
+    saveCustomCategories(list);
+    if (homeSel.categories.indexOf(id)<0) homeSel.categories.push(id);
+    customEdit=null;
+    renderHome();
+    toast("Okruh „"+saved.name+"“ je uložený a vybraný medzi kategóriami.");
+  });
+}
+function searchCustomTracks(){
+  var ed=customEdit; if(!ed || ed.searching) return;
+  var q=($("#custom-query")?$("#custom-query").value:"").trim();
+  ed.query=q;
+  if (!q){ toast("Napíš interpreta alebo názov pesničky."); return; }
+  ed.searching=true; ed.error=""; drawCustomEditor();
+  jsonp("https://itunes.apple.com/search?term="+encodeURIComponent(q)
+        +"&media=music&entity=song&limit=25&country=SK", 9000)
+  .then(function(data){
+    if (customEdit!==ed) return;
+    ed.searching=false;
+    var seen={}, out=[];
+    ((data&&data.results)||[]).forEach(function(r){
+      if (!r || !r.trackId || !r.previewUrl || !r.artistName || !r.trackName) return;
+      var id=String(r.trackId);
+      if (seen[id]) return; seen[id]=true;
+      out.push({ artist:String(r.artistName), title:String(r.trackName),
+        year:r.releaseDate?+String(r.releaseDate).slice(0,4)||0:0,
+        id:id, country:"SK" });
+    });
+    ed.results=out;
+    if (!out.length)
+      ed.error="Pre „"+q+"“ sa nenašla žiadna pesnička s ukážkou. Skús iný názov alebo interpreta.";
+    drawCustomEditor();
+  })
+  .catch(function(){
+    if (customEdit!==ed) return;
+    ed.searching=false; ed.results=[];
+    ed.error="Vyhľadávanie pesničiek zlyhalo – server neodpovedal. "
+      +"Skontroluj internetové pripojenie a skús Hľadať znova.";
+    drawCustomEditor();
   });
 }
 
@@ -1395,7 +2007,8 @@ function startCreateRoom(config, existingRoomId, existingBrokerIdx){
           onState:function(st){ onState(st); },
           onSong:function(msg){ audio.preload(msg.key, msg.url); },
           onOptions:function(msg){ S.options=msg; S.answering=false; renderRoom(true); },
-          onNotice:function(text){ toast(text); }
+          onNotice:function(text){ toast(text); },
+          onEvent:function(msg){ handleGameEvent(msg); }
         });
       }catch(e){
         failFinal("Miestnosť sa nepodarilo pripraviť. Ťukni na Skúsiť znova.");
@@ -1698,6 +2311,7 @@ function onGuestMessage(msg){
     onState(msg);
   }
   else if (msg.type==="notice"){ toast(msg.text); }
+  else if (msg.type==="answerWrong"){ handleGameEvent(msg); }
   else if (msg.type==="pong"){
     var nowMs=Date.now(), rtt=nowMs-msg.t0;
     var est=msg.hostNowMs + rtt/2 - nowMs;
@@ -1734,6 +2348,10 @@ function onState(st){
       audio.playAt(hostNow+60, elapsed+60, offset);
   }
   if (!prev || prev.phase!==st.phase) S.startArmed=false;
+  if (st.phase==="reveal" && (!prev || prev.phase!=="reveal"))
+    S.revealAt=Date.now();
+  if (st.phase==="reveal" && st.reveal && st.reveal.winnerName)
+    celebrateCorrect(st.reveal);
   /* Heartbeat/opakovaný rovnaký stav nesmie prekresliť celú
      obrazovku (preblikávanie, strata ťuknutia na bzučiak). */
   renderRoom(false);
@@ -1785,8 +2403,9 @@ function renderReconnecting(){
     +'Skúšam sa pripojiť znova – tvoje meno a skóre zostanú zachované. '
     +'Ak hostiteľ zavrel hru, miestnosť už neexistuje.</div>'
     +'<div class="spinner"></div>'
-    +'<button class="btn btn-ghost" id="home-btn">Odísť z miestnosti</button>';
-  $("#home-btn").addEventListener("click", goHome);
+    +'<div class="leave-wrap"><button class="leave-link" id="leave-btn">Opustiť miestnosť</button></div>';
+  armHistoryGuard();
+  $("#leave-btn").addEventListener("click", requestLeaveRoom);
 }
 function renderRoomClosed(text){
   audio.stop();
@@ -1819,7 +2438,13 @@ function renderJoinForm(){
   app.innerHTML='<h1>3 sekundy <span class="accent">slávy</span></h1>'
     +'<p class="muted">Miestnosť hostiteľa <strong style="color:var(--text)">'+esc(info.hostName)+'</strong> · '
     +esc(MODES[info.mode].name)+' · '+info.songCount+' pesničiek · '
-    +esc(info.categories.map(categoryName).join(", "))+'</p>'
+    +esc(info.categories.map(function(id){
+        return categoryNameFor(info.categoryNames,id); }).join(", "))
+    +(info.mode==="free"
+      ? '<br>Hráčov v miestnosti: '+(info.playerCount||1)+' / '+(info.maxPlayers||12)
+        +' · každý hrá sám za seba'
+      : '')
+    +'</p>'
     +(S.joinError?'<div class="err">'+esc(S.joinError)+'</div>':'')
     +'<div class="card">'
     +'<label class="fld" for="guest-name">Tvoje meno</label>'
@@ -1831,6 +2456,7 @@ function renderJoinForm(){
     +audioTestHtml()
     +'</div>';
   bindAudioTest(app);
+  armHistoryGuard();
   var seg=$("#team-seg");
   if (seg) seg.addEventListener("click", function(e){
     var b=e.target.closest("[data-team]"); if(!b||b.disabled) return;
@@ -1908,8 +2534,10 @@ function scoreboardHtml(st){
   if (st.mode!=="free")
     head='<p class="status-line">'+(st.mode==="duel"?"Strana A":"Tím A")+' '+st.teamScores[0]
       +' : '+st.teamScores[1]+' '+(st.mode==="duel"?"Strana B":"Tím B")+'</p>';
+  var winnerId=(st.reveal && (st.phase==="reveal"||st.phase==="finished"))
+    ? st.reveal.winnerId : null;
   return head+sorted.map(function(p){
-    return '<div class="player"><span class="dot '+(p.connected?"on":"")+'"></span>'
+    return '<div class="player'+(p.id===winnerId?" winner":"")+'"><span class="dot '+(p.connected?"on":"")+'"></span>'
       +'<span class="nm">'+esc(p.name)+(p.id===S.myId?' <span class="sub">(ty)</span>':'')+'</span>'
       +(p.team!=null?'<span class="team-tag team-'+p.team+'">'+(p.team===0?"A":"B")+'</span>':'')
       +'<span class="score">'+p.score+'</span></div>';
@@ -1922,7 +2550,7 @@ function roomRenderSig(st){
     if (k!=="hostNowMs" && k!=="answerMsLeft") copy[k]=st[k];
   });
   return JSON.stringify([copy, S.options, S.myId, S.role,
-    audio.isMuted(), S.showInvite, S.startArmed, S.answering, S.inviteUrl]);
+    audio.isMuted(), S.vibrateOn, S.showInvite, S.startArmed, S.answering, S.inviteUrl]);
 }
 function renderRoom(force){
   var st=S.state; if(!st) return;
@@ -1937,8 +2565,11 @@ function renderRoom(force){
   var html='<div class="topbar"><div class="grow">'
     +'<div style="font-weight:900;font-size:1.05rem">'+esc(MODES[st.mode].name)
     +(st.phase!=="lobby" && st.phase!=="finished" ? ' · pesnička '+(st.roundIndex+1)+'/'+st.totalSongs : '')
-    +'</div><div class="muted small">'+esc(st.categories.map(categoryName).join(", "))+'</div></div>'
+    +'</div><div class="muted small">'+esc(st.categories.map(function(id){
+        return categoryNameFor(st.categoryNames,id); }).join(", "))+'</div></div>'
     +(isHost?'<button class="icon-btn" id="invite-toggle">Pozvať</button>':'')
+    +'<button class="icon-btn" id="vibrate-btn" aria-label="Vibrácie pri odpovediach" '
+    +'style="opacity:'+(S.vibrateOn?"1":".35")+'">📳</button>'
     +'<button class="icon-btn" id="mute-btn" aria-label="Stlmiť zvuk na tomto zariadení">'+(audio.isMuted()?"🔇":"🔊")+'</button>'
     +'</div>';
 
@@ -1946,6 +2577,12 @@ function renderRoom(force){
 
   if (st.phase==="lobby"){
     html+='<div class="card"><h2>Miestnosť hostiteľa '+esc(st.hostName)+'</h2>'
+      +(st.mode==="free"
+        ? '<p class="status-line" style="margin-top:0">Hráči: '+st.players.length+' / '
+          +(st.maxPlayers||12)+' · každý hrá sám za seba</p>'
+          +'<p class="muted" style="text-align:center;margin-top:0">Miestnosť nemusí byť plná – '
+          +'hostiteľ môže začať od 2 hráčov, keď ste pripravení.</p>'
+        : '<p class="status-line" style="margin-top:0">Hráči: '+st.players.length+'</p>')
       +playersHtml(st,false)
       +(isHost
         ? '<div class="warn">Nechaj túto stránku otvorenú počas celej hry – miestnosť beží v tvojom prehliadači. Ak ju zavrieš, hra pre hostí skončí.</div>'
@@ -1959,11 +2596,11 @@ function renderRoom(force){
         +'<button class="btn btn-green" id="start-btn" '+(err?"disabled":"")+'>'
         +(S.startArmed && notReady.length ? "Nie všetci sú pripravení – začať aj tak?" : "Začať hru ("+st.songCount+" pesničiek)")
         +'</button>'
-        +'<div style="height:10px"></div><button class="btn btn-red" id="close-btn">Zavrieť miestnosť</button>';
+        +'<div class="leave-wrap"><button class="leave-link" id="close-btn">Zavrieť miestnosť</button></div>';
     } else {
       html+='<button class="btn '+(my&&my.lobbyReady?"btn-ghost":"btn-green")+'" id="ready-btn">'
         +(my&&my.lobbyReady?"Som pripravený ✓ (ťukni pre zrušenie)":"Som pripravený")+'</button>'
-        +'<div style="height:10px"></div><button class="btn btn-ghost" id="leave-btn">Odísť z miestnosti</button>';
+        +'<div class="leave-wrap"><button class="leave-link" id="leave-btn">Opustiť miestnosť</button></div>';
     }
   }
   else if (st.phase==="finished"){
@@ -1979,10 +2616,10 @@ function renderRoom(force){
     if (isHost){
       html+='<button class="btn btn-green" id="rematch-btn">Odveta v tej istej miestnosti</button>'
         +'<div style="height:10px"></div><button class="btn btn-ghost" id="lobby-btn">Späť do lobby</button>'
-        +'<div style="height:10px"></div><button class="btn btn-red" id="close-btn">Zavrieť miestnosť</button>';
+        +'<div class="leave-wrap"><button class="leave-link" id="close-btn">Zavrieť miestnosť</button></div>';
     } else {
       html+='<p class="muted" style="text-align:center">Hostiteľ môže spustiť odvetu v tej istej miestnosti.</p>'
-        +'<button class="btn btn-ghost" id="leave-btn">Odísť z miestnosti</button>';
+        +'<div class="leave-wrap"><button class="leave-link" id="leave-btn">Opustiť miestnosť</button></div>';
     }
   }
   else {
@@ -2044,29 +2681,42 @@ function renderRoom(force){
       var r=st.reveal;
       html+='<div class="card reveal">'
         +(r.winnerName
-          ? '<div class="pts">'+esc(r.winnerName)+' +'+r.points+' bodov</div>'
-          : (r.note?'<p class="muted" style="font-weight:700">'+esc(r.note)+'</p>':''))
+          ? '<div class="winner-line">🎉 '+esc(r.winnerName)+' uhádol/a!</div>'
+            +'<div class="winner-pts">+'+r.points+' bodov</div>'
+          : (r.note?'<p class="muted" style="font-weight:700;font-size:1.1rem">'+esc(r.note)+'</p>':''))
         +'<div class="artist">'+esc(r.artist)+'</div>'
         +'<div class="title">'+esc(r.title)+(r.year?' · '+r.year:'')+'</div>'
         +'<p class="muted small">'+esc(r.categoryName)+'</p></div>'
         +scoreboardHtml(st);
       if (isHost){
         var last=st.roundIndex+1>=st.totalSongs;
-        html+='<div style="height:14px"></div><button class="btn btn-green" id="next-btn">'
-          +(last?"Zobraziť výsledky":"Ďalšia pesnička")+'</button>';
+        /* odhalenie nech je viditeľné aspoň pár sekúnd */
+        var revealWait=Math.max(0, 3000-(Date.now()-(S.revealAt||0)));
+        html+='<div style="height:14px"></div><button class="btn btn-green" id="next-btn" '
+          +(revealWait>0?"disabled":"")+'>'
+          +(revealWait>0 ? "Ďalšia pesnička o chvíľu…"
+            : (last?"Zobraziť výsledky":"Ďalšia pesnička"))+'</button>';
       } else {
         html+='<p class="muted" style="text-align:center">Čaká sa na hostiteľa…</p>';
       }
     }
     if (isHost)
-      html+='<div style="height:16px"></div><button class="btn btn-red" id="close-btn">Zavrieť miestnosť</button>';
+      html+='<div class="leave-wrap"><button class="leave-link" id="close-btn">Zavrieť miestnosť</button></div>';
     else
-      html+='<div style="height:16px"></div><button class="btn btn-ghost" id="leave-btn">Odísť z miestnosti</button>';
+      html+='<div class="leave-wrap"><button class="leave-link" id="leave-btn">Opustiť miestnosť</button></div>';
   }
 
   app.innerHTML=html;
+  armHistoryGuard();
   renderQr();
   bindRoomButtons();
+  if (st.phase==="reveal" && isHost){
+    var waitMs=3000-(Date.now()-(S.revealAt||0));
+    clearTimeout(S.revealTimer);
+    if (waitMs>0) S.revealTimer=setTimeout(function(){
+      if (S.state && S.state.phase==="reveal") renderRoom(true);
+    }, waitMs+30);
+  }
   bindAudioTest(app);
   startTick();
   if (phaseChanged) window.scrollTo(0,0);
@@ -2095,6 +2745,14 @@ function bindRoomButtons(){
     renderRoom();
   });
   on("#invite-toggle", function(){ S.showInvite=!S.showInvite; renderRoom(); });
+  on("#vibrate-btn", function(){
+    S.vibrateOn=!S.vibrateOn;
+    try{ localStorage.setItem("ps-vibrate", S.vibrateOn?"1":"0"); }catch(e){}
+    if (S.vibrateOn) vibratePhone([60]);
+    toast(S.vibrateOn?"Vibrácie pri odpovediach sú zapnuté."
+                     :"Vibrácie pri odpovediach sú vypnuté.");
+    renderRoom();
+  });
   on("#copy-btn", function(){
     var text="Pridaj sa do hry 3 sekundy slávy – otvor odkaz, zadaj meno a hráš: "+S.inviteUrl;
     var done=function(){ toast("Pozvánka skopírovaná. Pošli ju hosťom."); };
@@ -2124,16 +2782,10 @@ function bindRoomButtons(){
     var err=S.engine.startGame(); if (err) toast(err);
   });
   on("#lobby-btn", function(){ S.engine.backToLobby(); });
-  on("#close-btn", function(){
-    if (S.engine) S.engine.close();
-    try{ sessionStorage.removeItem("ps-host-room"); sessionStorage.removeItem("ps-host-config"); sessionStorage.removeItem("ps-host-broker"); }catch(e){}
-    goHome();
-  });
-  on("#leave-btn", function(){
-    sendGuest({ type:"leave" });
-    try{ sessionStorage.removeItem("ps-name-"+S.roomId); }catch(e){}
-    goHome();
-  });
+  /* Jedno ťuknutie nikdy nevyhodí hráča z miestnosti:
+     odchod aj zatvorenie len cez potvrdenie. */
+  on("#close-btn", function(){ requestCloseRoom(); });
+  on("#leave-btn", function(){ requestLeaveRoom(); });
   var buzz=$("#buzz-btn");
   if (buzz) buzz.addEventListener("pointerdown", function(e){
     e.preventDefault();
@@ -2219,6 +2871,9 @@ function stopSession(){
   S.role=null; S.state=null; S.options=null; S.joined=false; S.showInvite=false;
   S.reconnecting=false; S.renderSig=null; S.connectingText=null;
   S.lastPhaseRendered=null;
+  S.historyGuard=false; S.allowLeave=false;
+  closeConfirm(); hideCelebration();
+  clearTimeout(S.revealTimer);
 }
 function goHome(){
   stopSession();
@@ -2260,7 +2915,7 @@ function runSelftest(){
     });
   }
   var fast={ countdownMs:300, resumeMs:200, answerMs:4000, previewMs:20000,
-             loadingTimeoutMs:3000, maxPlayers:8, wrongPenalty:150 };
+             loadingTimeoutMs:3000, maxPlayers:12, wrongPenalty:150 };
   var songSeq=0;
   function fakePreview(){ return Promise.resolve("fake://song"+(++songSeq)); }
 
@@ -2299,7 +2954,8 @@ function runSelftest(){
         guests.forEach(function(g){ setTimeout(function(){ g.deliver(msg); }, 5); });
       },
       onSong:function(msg){ setTimeout(function(){ engine.hostReady(msg.key,true); }, 20); },
-      onOptions:function(msg){ engine._hostOptions=msg; }
+      onOptions:function(msg){ engine._hostOptions=msg; },
+      onEvent:function(msg){ (engine._events=engine._events||[]).push(msg); }
     });
     return engine;
   }
@@ -2942,6 +3598,257 @@ function runSelftest(){
     });
   });
 
+
+  step(function(){
+    /* Každý sám za seba: 4 hráči, bzučanie, bodovanie, poradie
+       a udalosti zlej/správnej odpovede pre všetkých klientov. */
+    check("režim sa volá Každý sám za seba a kapacita je 12",
+      MODES.free.name==="Každý sám za seba" && TIMING.maxPlayers===12 &&
+      homeSel.mode==="free");
+    var gs=[];
+    var e4=makeRoom({ hostName:"Host4", categories:["sk-klasiky"],
+      mode:"free", songCount:1 }, gs);
+    var names=["Anna4","Boris4","Cyril4"];
+    var guests4=names.map(function(n,i){
+      var g=makeGuest(e4,"token-4p-"+i+"-00000000000001",n); gs.push(g); return g;
+    });
+    guests4.forEach(function(g){ g.send({ type:"join", name:g.name, team:null }); });
+    return waitFor(function(){
+      return guests4.every(function(g){ return g.playerId; });
+    }).then(function(){
+      check("4 hráči v miestnosti každý sám za seba",
+        e4.state().players.length===4 && e4.lobbyCheck()===null &&
+        e4.state().maxPlayers===12);
+      check("štart možný, hoci miestnosť nie je plná", e4.startGame()===null);
+      return waitFor(function(){ return e4.state().phase==="playing"; }, 8000);
+    }).then(function(){
+      guests4[0].options=null;
+      guests4[0].send({ type:"buzz", key:e4.state().songKey });
+      return waitFor(function(){ return guests4[0].options; });
+    }).then(function(){
+      var track=TRACKS[e4._debug().round.trackIdx];
+      var wrongIdx=guests4[0].options.options.findIndex(function(l){
+        return l!==trackLabel(track); });
+      guests4[0].send({ type:"answer", key:e4.state().songKey, optionIndex:wrongIdx });
+      return waitFor(function(){ return e4.state().phase==="playing"; }, 8000);
+    }).then(function(){
+      check("zlá odpoveď: udalosť dostali všetci hostia aj hostiteľ",
+        guests4.every(function(g){
+          return g.msgs.some(function(m){ return m.type==="answerWrong" && m.points===-150; });
+        }) && (e4._events||[]).some(function(m){ return m.type==="answerWrong"; }));
+      guests4[1].options=null;
+      guests4[1].send({ type:"buzz", key:e4.state().songKey });
+      return waitFor(function(){ return guests4[1].options; });
+    }).then(function(){
+      var track=TRACKS[e4._debug().round.trackIdx];
+      var correctIdx=guests4[1].options.options.indexOf(trackLabel(track));
+      guests4[1].send({ type:"answer", key:e4.state().songKey, optionIndex:correctIdx });
+      return waitFor(function(){ return e4.state().phase==="reveal"; });
+    }).then(function(){
+      var st=e4.state();
+      check("správna odpoveď vo štvorici: víťaz a body v odhalení",
+        st.reveal.winnerName==="Boris4" && st.reveal.points>0 && !!st.reveal.id);
+      e4.nextSong();
+      return waitFor(function(){ return e4.state().phase==="finished"; });
+    }).then(function(){
+      var ranking=e4.state().ranking;
+      check("poradie všetkých 4 hráčov, víťaz prvý",
+        ranking.length===4 && ranking[0].name==="Boris4" &&
+        ranking.every(function(r,i){ return i===0 || ranking[i-1].score>=r.score; }));
+      e4.close();
+    });
+  });
+
+  step(function(){
+    /* Vlastný okruh: uloženie, minimum pesničiek, chyba
+       vyhľadávania a hra hosťa, ktorý okruh u seba nemá. */
+    var origCustom=loadCustomCategories();
+    var tracks=[];
+    for (var i=0;i<12;i++)
+      tracks.push({ artist:"TestInterpret "+i, title:"TestPesnička "+i,
+                    year:2000+i, id:"900000"+i, country:"SK" });
+    saveCustomCategories([{ id:"custom-test", name:"Testovací okruh", tracks:tracks }]);
+    check("vlastný okruh sa uloží a načíta z prehliadača",
+      customCategoryById("custom-test").tracks.length===12 &&
+      categoryCount("custom-test")===12 &&
+      categoryName("custom-test")==="Testovací okruh");
+    renderCustomEditor(null);
+    customEdit.name="Málo pesničiek";
+    customEdit.tracks=tracks.slice(0,3);
+    drawCustomEditor();
+    check("okruh s menej než 10 pesničkami sa nedá uložiť",
+      $("#custom-save-btn").disabled &&
+      app.innerHTML.indexOf("pridaj ešte 7")>=0);
+    var origJsonp=jsonp;
+    jsonp=function(){ return Promise.reject(new Error("offline")); };
+    $("#custom-query").value="čokoľvek";
+    searchCustomTracks();
+    return waitFor(function(){
+      return app.innerHTML.indexOf("Vyhľadávanie pesničiek zlyhalo")>=0;
+    }).then(function(){
+      check("zlyhané vyhľadávanie: slovenská chyba, žiadne točenie",
+        !customEdit.searching && !$("#custom-search-btn").disabled);
+      jsonp=origJsonp;
+      customEdit=null;
+      /* hosť bez lokálneho okruhu: skladby posiela hostiteľ */
+      var gs=[];
+      var ec=makeRoom({ hostName:"HostC", categories:["custom-test"],
+        customCategories:[{ id:"custom-test", name:"Testovací okruh", tracks:tracks }],
+        mode:"free", songCount:1 }, gs);
+      var g=makeGuest(ec,"token-custom-0000000000001","HosťC");
+      gs.push(g);
+      g.send({ type:"hello" });
+      return waitFor(function(){
+        return g.msgs.some(function(m){ return m.type==="roomInfo"; });
+      }).then(function(){
+        var info=g.msgs.find(function(m){ return m.type==="roomInfo"; });
+        check("hosť vidí názov vlastného okruhu zo stavu miestnosti",
+          info.categoryNames["custom-test"]==="Testovací okruh");
+        g.send({ type:"join", name:"HosťC", team:null });
+        return waitFor(function(){ return g.playerId; });
+      }).then(function(){
+        check("hra s vlastným okruhom odštartuje", ec.startGame()===null);
+        return waitFor(function(){ return ec.state().phase==="playing"; }, 8000);
+      }).then(function(){
+        g.options=null;
+        g.send({ type:"buzz", key:ec.state().songKey });
+        return waitFor(function(){ return g.options; });
+      }).then(function(){
+        check("možnosti odpovedí sú z vlastného okruhu",
+          g.options.options.length===4 &&
+          g.options.options.every(function(l){ return l.indexOf("TestInterpret")===0; }));
+        var round=ec._debug().round;
+        var correctIdx=round.optionIdxs.indexOf(round.trackIdx);
+        g.send({ type:"answer", key:ec.state().songKey, optionIndex:correctIdx });
+        return waitFor(function(){ return ec.state().phase==="reveal"; });
+      }).then(function(){
+        var st=ec.state();
+        check("hosť uhádol pesničku z vlastného okruhu hostiteľa",
+          st.reveal.winnerName==="HosťC" &&
+          st.reveal.categoryName==="Testovací okruh" &&
+          st.reveal.artist.indexOf("TestInterpret")===0);
+        ec.close();
+        saveCustomCategories(origCustom);
+        renderHome();
+      });
+    }).catch(function(err){
+      jsonp=origJsonp;
+      saveCustomCategories(origCustom);
+      throw err;
+    });
+  });
+
+  step(function(){
+    /* Ochrana odchodu + oslava: jedno ťuknutie, Späť ani zmena
+       hashu hráča nevyhodia; odchod len po potvrdení. Správna
+       aj zlá odpoveď vyvolá banner, vibrácie a zvuk. */
+    var sent=[];
+    S.role="guest"; S.joined=true; S.myId="p2"; S.answering=false;
+    S.roomId="leaveroom123"; S.brokerIdx=0; S.token="leave-token-123";
+    S.vibrateOn=true; S.celebratedId=null; S.wrongFxId=null;
+    S.channel={ topics:{ host:"ps3/v1/x/h" },
+      encode:function(obj){ return Promise.resolve(JSON.stringify(obj)); } };
+    S.mqtt={ isOpen:function(){ return true; },
+      publish:function(topic,payload){ sent.push(JSON.parse(payload).m); } };
+    var players=[
+      { id:"p1", name:"Host", team:null, isHost:true, score:100,
+        correct:1, wrong:0, connected:true, lobbyReady:true,
+        audioReady:true, audioError:null, buzzed:false },
+      { id:"p2", name:"Hosť", team:null, isHost:false, score:0,
+        correct:0, wrong:0, connected:true, lobbyReady:true,
+        audioReady:true, audioError:null, buzzed:false } ];
+    S.state={ type:"state", phase:"playing", mode:"free",
+      categories:["sk-klasiky"], categoryNames:{ "sk-klasiky":"Slovenské klasiky" },
+      maxPlayers:12, songCount:10, hostName:"Host",
+      roundIndex:0, totalSongs:10, categoryName:"Slovenské klasiky",
+      songKey:"0:0:leave", elapsedBaseMs:1000, startAtMs:null,
+      playingSinceMs:Date.now()-1000, hostNowMs:Date.now(),
+      buzzedBy:null, buzzedById:null, answerMsLeft:null,
+      teamScores:[0,0], reveal:null, ranking:null, players:players };
+    S.renderSig=null; S.lastPhaseRendered=null; S.options=null;
+    renderRoom(true);
+    check("v miestnosti nie je možnosť vytvoriť vlastnú miestnosť",
+      app.innerHTML.indexOf("Vytvoriť")<0 && !!$("#leave-btn") &&
+      $("#leave-btn").className.indexOf("leave-link")>=0);
+    /* zlá odpoveď iného hráča */
+    handleGameEvent({ type:"answerWrong", id:"w1", playerId:"p1",
+      name:"Host", points:-150, timeout:false });
+    check("zlá odpoveď: červený banner, vibrácie, chybový tón, otras",
+      !$("#celebration").classList.contains("hidden") &&
+      $("#celebration").innerHTML.indexOf("Host neuhádol/a")>=0 &&
+      $("#celebration").innerHTML.indexOf("-150")>=0 &&
+      JSON.stringify(S.lastVibration)==="[90,60,90]" &&
+      S.lastFx.kind==="wrong" &&
+      document.body.classList.contains("shake"));
+    /* správna odpoveď moja */
+    var revealState=JSON.parse(JSON.stringify(S.state));
+    revealState.phase="reveal"; revealState.playingSinceMs=null;
+    revealState.players[1].score=902; revealState.players[1].correct=1;
+    revealState.reveal={ id:"0:0:leave:p2", kind:"correct",
+      artist:"Elán", title:"Stužková", year:1985,
+      categoryName:"Slovenské klasiky", winnerName:"Hosť",
+      winnerId:"p2", points:902, note:null,
+      correctLabel:"Elán – Stužková" };
+    onState(revealState);
+    return new Promise(function(r){ setTimeout(r,850); }).then(function(){
+      check("správna odpoveď: veľká oslava s menom, bodmi a pesničkou",
+        !$("#celebration").classList.contains("hidden") &&
+        $("#celebration").innerHTML.indexOf("Hosť uhádol/a!")>=0 &&
+        $("#celebration").innerHTML.indexOf("+902 bodov")>=0 &&
+        $("#celebration").innerHTML.indexOf("Elán")>=0 &&
+        JSON.stringify(S.lastVibration)==="[120,50,120,50,280]" &&
+        S.lastFx.kind==="correct");
+      check("víťaz je zvýraznený v skóre a odhalenie je veľké",
+        !!document.querySelector(".player.winner") &&
+        app.innerHTML.indexOf("winner-line")>=0 &&
+        app.innerHTML.indexOf("Stužková")>=0);
+      hideCelebration();
+      /* jedno ťuknutie na Opustiť = len potvrdenie */
+      var leaveBtn=$("#leave-btn");
+      leaveBtn.dispatchEvent(new MouseEvent("pointerdown",{ bubbles:true }));
+      leaveBtn.dispatchEvent(new MouseEvent("click",{ bubbles:true, detail:1 }));
+      check("jedno ťuknutie na Opustiť hráča nevyhodí, ukáže potvrdenie",
+        !$("#confirm-overlay").classList.contains("hidden") &&
+        $("#confirm-body").textContent.indexOf("prídeš o svoje miesto")>=0 &&
+        S.view==="room" && sent.length===0);
+      /* ghost click na potvrdenie bez nového dotyku */
+      $("#confirm-yes").dispatchEvent(new MouseEvent("click",{ bubbles:true, detail:1 }));
+      check("ghost click potvrdenie neodsúhlasí",
+        !$("#confirm-overlay").classList.contains("hidden") && S.view==="room");
+      $("#confirm-stay").click();
+      check("Zostať v miestnosti dialóg zavrie a hráč zostáva",
+        $("#confirm-overlay").classList.contains("hidden") && S.view==="room");
+      /* tlačidlo Späť */
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      check("tlačidlo Späť hráča zadrží v miestnosti s potvrdením",
+        !$("#confirm-overlay").classList.contains("hidden") && S.view==="room");
+      $("#confirm-stay").click();
+      /* zmena hashu */
+      location.hash="";
+      return new Promise(function(r){ setTimeout(r,150); });
+    }).then(function(){
+      check("zmena hashu hráča ticho nevyhodí na tvorenie miestnosti",
+        S.view==="room" && app.innerHTML.indexOf("Vytvoriť miestnosť")<0 &&
+        !$("#confirm-overlay").classList.contains("hidden") &&
+        location.hash.indexOf("room=leaveroom123")>=0);
+      $("#confirm-stay").click();
+      /* vedomý odchod po potvrdení */
+      var leaveBtn=$("#leave-btn");
+      leaveBtn.dispatchEvent(new MouseEvent("pointerdown",{ bubbles:true }));
+      leaveBtn.dispatchEvent(new MouseEvent("click",{ bubbles:true, detail:1 }));
+      var yes=$("#confirm-yes");
+      yes.dispatchEvent(new MouseEvent("pointerdown",{ bubbles:true }));
+      yes.dispatchEvent(new MouseEvent("click",{ bubbles:true, detail:1 }));
+      return new Promise(function(r){ setTimeout(r,80); });
+    }).then(function(){
+      check("odchod až po vedomom potvrdení",
+        sent.some(function(m){ return m.type==="leave"; }) &&
+        S.view==="home" && !!$("#create-btn"));
+      S.channel=null;
+      try{ history.replaceState(null,"","#selftest"); }catch(e){}
+    });
+  });
+
   chain.then(function(){ renderSelftest(results); })
        .catch(function(err){
          results.push({ name:"selftest dobehol bez chyby ("+err.message+")", pass:false });
@@ -2991,6 +3898,16 @@ function boot(){
   renderHome();
 }
 window.addEventListener("hashchange", function(){
+  if (inRoom() && !S.allowLeave){
+    /* Zmena hashu počas miestnosti/hry hráča ticho nevyhodí:
+       hash sa vráti na miestnosť a ukáže sa potvrdenie odchodu. */
+    if (S.roomId){
+      try{ history.replaceState(null,"",
+        "#room="+S.roomId+"&b="+(S.brokerIdx||0)); }catch(e){}
+    }
+    if (S.role==="host") requestCloseRoom(); else requestLeaveRoom();
+    return;
+  }
   /* Počas relácie hash nikdy neprepína obrazovku. */
   if (!S.role) boot();
 });

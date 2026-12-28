@@ -270,6 +270,31 @@
   /* Potvrdenie je chvíľu po zobrazení viditeľne neaktívne, aby ho
      nemohol odsúhlasiť zvyšok predchádzajúceho ťuknutia. */
   .confirm-box.guarded .btn{opacity:.45}
+  /* Detské kolo: len 2 obrovské obrázky, jeden ťuk = odpoveď.
+     Názov pesničky je len malý popisok pre dospelého – hra
+     nestojí na čítaní. */
+  .options.kids{grid-template-columns:1fr 1fr;gap:14px}
+  .kids-option{
+    padding:10px;border-radius:24px;background:#fff;text-align:center;
+    border:3px solid var(--line);
+  }
+  .kids-option:active{border-color:var(--green)}
+  .kids-option svg{
+    display:block;width:100%;height:min(38dvh,340px);border-radius:16px;
+    pointer-events:none;
+  }
+  .kids-caption{
+    display:block;margin-top:8px;font-size:.92rem;color:#444;
+    font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .kids-status{font-size:1.55rem}
+  .reveal-kids{margin:6px 0 12px}
+  .reveal-kids svg{width:min(340px,86vw);height:auto;border-radius:18px}
+  .cel-kids svg{width:min(230px,68vw);height:auto;border-radius:16px;margin:10px auto 0}
+  @media (max-width:700px){
+    .options.kids{grid-template-columns:1fr;gap:12px}
+    .kids-option svg{height:26dvh}
+  }
 </style>
 </head>
 <body>
@@ -305,7 +330,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
    začiatku pesničky.
    ============================================================ */
 
-var GAME_VERSION = "v11 · 26. 12. 2026";
+var GAME_VERSION = "v12 · 28. 12. 2026";
 /* Verzia protokolu miestnosti. Nesie ju pozvánka (&p=), hello/join
    aj odpovede hostiteľa. Hosť so staršou stránkou z cache dostane
    jasnú hlášku a obnovenie stránky, nie tiché zlyhanie. Protokol 2
@@ -325,7 +350,10 @@ var TRACKS = [[1,"Abraxas","Karel drogy nebere",1982,"a","1387658391","SK"],[1,"
 
 var TIMING = {
   countdownMs: 3500, resumeMs: 1800, answerMs: 7000, previewMs: 30000,
-  loadingTimeoutMs: 15000, maxPlayers: 12, wrongPenalty: 150
+  loadingTimeoutMs: 15000, maxPlayers: 12, wrongPenalty: 150,
+  /* detské kolo: viac času na pozretie obrázkov a miernejší
+     trest, aby malé dieťa hra neodradila */
+  kidsAnswerMs: 15000, kidsWrongPenalty: 50
 };
 var MODES = {
   free:  { name:"Každý sám za seba", desc:"2–12 hráčov, každý hrá sám za seba. Miestnosť nemusí byť plná – stačia dvaja a hostiteľ môže začať, keď ste pripravení." },
@@ -365,6 +393,1453 @@ function categoryNameFor(names, id){
 }
 function trackObjLabel(t){ return t.artist + " – " + t.title; }
 
+/* ============================================================
+   Detské kolá: obrázkový výber pre deti, ktoré ešte nečítajú.
+   Obrázok sa generuje priamo v hre podľa názvu konkrétnej
+   pesničky: z názvu sa rozpozná charakteristický motív
+   (traktor, žabka, prší, semafor…) a vykreslí sa ako veľká
+   farebná SVG scéna. Bez externých obrázkov, bez emoji,
+   zadarmo a okamžite na telefóne. Tá istá pesnička dostane
+   vždy ten istý obrázok (deterministicky podľa názvu),
+   aby sa dieťa naučilo spojenie pesnička – obrázok.
+   ============================================================ */
+function kidsNormalize(s){
+  return String(s||"").toLowerCase().normalize("NFD")
+    .replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim();
+}
+/* [id, názov motívu, skupina, dominantná farba, pozadie, zem, kľúče]
+   Kľúč = začiatok slova v názve bez diakritiky (žab- chytí žaba
+   aj žabka), "slovo=" = celé slovo, "*kľúč" = kdekoľvek v slove,
+   "dve slová" = fráza. Poradie = priorita pri zhode na tom
+   istom mieste názvu; inak rozhoduje motív, ktorý je v názve
+   prvý (Pes a mačka -> pes, Kačací tanec -> kačica). */
+var KIDS_MOTIF_DEFS = [
+ ["unicorn","jednorožec","animal","#f7a8d8","#cdeffd","#9fe8a8",["jednoroz"]],
+ ["parrot","papagáj","animal","#37c978","#cdeffd","#9fe8a8",["papagaj"]],
+ ["panda","panda","animal","#ffffff","#d8f3dc","#9fe8a8",["panda"]],
+ ["ghost","strašidlo","person","#ffffff","#2b2d5c","#3d406e",["strasid","bubulak","duch=","duchovia"]],
+ ["superhero","superhrdina","person","#e63946","#cdeffd","#9fe8a8",["superhrdin","superman","superhrdinka","obor="]],
+ ["soldier","vojak","person","#57cc4a","#cdeffd","#9fe8a8",["vojaci","vojak","slouzil"]],
+ ["indian","indián","person","#f4a259","#ffe8c2","#e9c46a",["indian"]],
+ ["dragon","drak","animal","#43aa8b","#cdeffd","#9fe8a8",["drak","dracik","draci"]],
+ ["frog","žabka","animal","#57cc4a","#cdeffd","#7fd4f7",["zab","vodnik","skace zaba"]],
+ ["elephant","slon","animal","#9db4d0","#cdeffd","#b8e986",["slon","mamut"]],
+ ["tractor","traktor","vehicle","#e63946","#cdeffd","#9fe8a8",["traktor"]],
+ ["excavator","bager","vehicle","#ffb703","#cdeffd","#e9c46a",["bager","rypadl","stavb"]],
+ ["trafficlight","semafor","object","#ffd60a","#cdeffd","#b8b8b8",["semafor"]],
+ ["train","vláčik","vehicle","#4361ee","#cdeffd","#9fe8a8",["vlak","vlac","masink","lokomotiv"]],
+ ["bus","autobus","vehicle","#ffb703","#cdeffd","#b8b8b8",["autobus"]],
+ ["ambulance","sanitka","vehicle","#ffffff","#cdeffd","#b8b8b8",["sanitk","zachrank"]],
+ ["truck","nákladné auto","vehicle","#fb8500","#cdeffd","#b8b8b8",["kamion","nakladn","tatrovk","kontajner","velky voz"]],
+ ["car","autíčko","vehicle","#ef476f","#cdeffd","#b8b8b8",["aut","sofer","zakrut","cesta","vylet"]],
+ ["boat","loďka","vehicle","#ffffff","#cdeffd","#4cc9f0",["lod","plachetnic","cln","amerika"]],
+ ["plane","lietadlo","vehicle","#ffffff","#aee7ff","#ffffff",["lietadl","leti","lietat","avion"]],
+ ["helicopter","vrtuľník","vehicle","#ffd60a","#aee7ff","#9fe8a8",["vrtulnik","helikopt"]],
+ ["rocket","raketa","vehicle","#e63946","#23255c","#3d406e",["raket","vesmir","kozmonaut","astronaut"]],
+ ["balloon","balón","object","#ef476f","#aee7ff","#9fe8a8",["balon"]],
+ ["bicycle","bicykel","vehicle","#06d6a0","#cdeffd","#b8b8b8",["bicyk","cyklist"]],
+ ["scooter","kolobežka","vehicle","#9b5de5","#cdeffd","#b8b8b8",["kolobezk","korcul"]],
+ ["rain","dážď","nature","#4cc9f0","#b8d8ea","#7fb069",["prsi","prsat","dazd","dazdiv","kvapk","burk","mlak","rosick","dazdnick"]],
+ ["umbrella","dáždnik","object","#ef476f","#b8d8ea","#7fb069",["dazdnik"]],
+ ["sun","slniečko","nature","#ffd60a","#aee7ff","#9fe8a8",["sln","leto=","letn"]],
+ ["moon","mesiac","nature","#ffe66d","#23255c","#3d406e",["mesiac","mesacik","luna="]],
+ ["star","hviezdička","nature","#ffd60a","#23255c","#3d406e",["hviez"]],
+ ["snow","snehuliak","nature","#ffffff","#dff3ff","#ffffff",["sneh","sniez","snez","nasnez","vlock","zima=","zimn","mraz","lad="]],
+ ["christmas","vianočný stromček","nature","#2a9d4a","#dff3ff","#ffffff",["vianoc","stromcek","koled","jezisk","jedlick","rolnick"]],
+ ["santa","Mikuláš","person","#e63946","#dff3ff","#ffffff",["mikulas","santa"]],
+ ["cake","torta","food","#f7a8d8","#ffe5f1","#ffd6a5",["tort","narodenin","oslav","party","kolac","bublanin","pekaren","pecen","parada"]],
+ ["dog","psík","animal","#c98a4b","#cdeffd","#9fe8a8",["psik","psick","pes=","psov","havk","stek","sten","labky","havo"]],
+ ["cat","mačka","animal","#fb8500","#ffe8c2","#9fe8a8",["macka","macick","kocur","mnau","mici","maciatk","diskokock","*kocky"]],
+ ["horse","koník","animal","#a9713f","#cdeffd","#9fe8a8",["konik","konick","kon=","kobyl","zrieb","cval","podkov"]],
+ ["cow","kravička","animal","#ffffff","#cdeffd","#9fe8a8",["krav"]],
+ ["pig","prasiatko","animal","#ffb3c6","#cdeffd","#9fe8a8",["pras","svink","chrocht"]],
+ ["chicken","sliepočka","animal","#ffffff","#cdeffd","#9fe8a8",["sliepk","sliepock","kohut","kurat","kuriatk","cip cip"]],
+ ["duck","kačica","animal","#ffd60a","#cdeffd","#4cc9f0",["kac","kvak"]],
+ ["goose","hus","animal","#ffffff","#cdeffd","#4cc9f0",["hus=","husk","labut"]],
+ ["bear","medveď","animal","#a9713f","#d8f3dc","#7fb069",["medved","macko"]],
+ ["wolf","vlk","animal","#8d99ae","#d8f3dc","#7fb069",["vlk","vlc"]],
+ ["rabbit","zajačik","animal","#ffffff","#cdeffd","#9fe8a8",["zajac","zajk","zajick","zaja","kralik"]],
+ ["fox","líška","animal","#fb8500","#ffe8c2","#9fe8a8",["lisk","lisiak"]],
+ ["mouse","myška","animal","#b8b8c8","#ffe8c2","#ffd6a5",["mys=","mysk","mysick"]],
+ ["owl","sova","animal","#b08968","#2b2d5c","#3d406e",["sov"]],
+ ["penguin","tučniak","animal","#263238","#dff3ff","#ffffff",["tucniak"]],
+ ["shark","žralok","animal","#8d99ae","#aee7ff","#4cc9f0",["zralok"]],
+ ["whale","veľryba","animal","#4361ee","#aee7ff","#4cc9f0",["velryb"]],
+ ["dolphin","delfín","animal","#4cc9f0","#aee7ff","#4361ee",["delfin"]],
+ ["turtle","korytnačka","animal","#43aa8b","#cdeffd","#9fe8a8",["korytnack","zelv"]],
+ ["snake","had","animal","#57cc4a","#d8f3dc","#7fb069",["had=","hadik","hada"]],
+ ["butterfly","motýľ","animal","#9b5de5","#cdeffd","#9fe8a8",["motyl"]],
+ ["bee","včielka","animal","#ffd60a","#cdeffd","#9fe8a8",["vciel","vcel"]],
+ ["ladybug","lienka","animal","#e63946","#cdeffd","#9fe8a8",["lienk","lienock"]],
+ ["snail","slimák","animal","#f4a259","#cdeffd","#9fe8a8",["slimak","slimac"]],
+ ["bug","chrobáčik","animal","#43aa8b","#d8f3dc","#7fb069",["chrobak","blch","musk","komar","zizal","stonozk","mrav"]],
+ ["spider","pavúk","animal","#5a189a","#ffe8c2","#ffd6a5",["pavuk","pavuc"]],
+ ["monkey","opica","animal","#a9713f","#d8f3dc","#7fb069",["opic","simpanz","tarzan"]],
+ ["lion","lev","animal","#ffb703","#ffe8c2","#e9c46a",["levik","levic","lev=","safari"]],
+ ["tiger","tiger","animal","#fb8500","#d8f3dc","#7fb069",["tiger","tigrik"]],
+ ["giraffe","žirafa","animal","#ffd60a","#ffe8c2","#9fe8a8",["ziraf"]],
+ ["zebra","zebra","animal","#ffffff","#ffe8c2","#9fe8a8",["zebr"]],
+ ["crocodile","krokodíl","animal","#43aa8b","#cdeffd","#4cc9f0",["krokodil"]],
+ ["hedgehog","ježko","animal","#b08968","#d8f3dc","#7fb069",["jezko","jez=","jezick"]],
+ ["squirrel","veverička","animal","#fb8500","#d8f3dc","#7fb069",["veveric","oriesk"]],
+ ["deer","jelenček","animal","#c98a4b","#d8f3dc","#7fb069",["jelen","srnk","srncek"]],
+ ["sheep","ovečka","animal","#ffffff","#cdeffd","#9fe8a8",["oveck","ovca","ovc","baran","jahniat"]],
+ ["goat","kozička","animal","#ffffff","#cdeffd","#9fe8a8",["kozick","koza","koz=","capko","cap=","capk"]],
+ ["bird","vtáčik","animal","#4cc9f0","#aee7ff","#9fe8a8",["vtac","kukulienk","cizicek","lastovic","vrabec","sykork","holub","bocian","datel","pav=","pavy"]],
+ ["fish","rybka","animal","#fb8500","#aee7ff","#4361ee",["ryb","kapor"]],
+ ["animals","zvieratká","animal","#ffb703","#cdeffd","#9fe8a8",["zvierat"]],
+ ["flower","kvietok","nature","#ef476f","#cdeffd","#9fe8a8",["kviet","kvet","tulipan","ruza","margaretk","slnecnic","fialk","jarna","jarn"]],
+ ["autumn","jeseň","nature","#fb8500","#ffe8c2","#e9c46a",["jesen","listie"]],
+ ["tree","strom","nature","#2a9d4a","#cdeffd","#9fe8a8",["strom","les=","lesn","dub=","borovic","lipa="]],
+ ["apple","jabĺčko","food","#e63946","#cdeffd","#9fe8a8",["jabl"]],
+ ["banana","banán","food","#ffd60a","#cdeffd","#9fe8a8",["banan"]],
+ ["strawberry","jahoda","food","#e63946","#cdeffd","#9fe8a8",["jahod"]],
+ ["vegetables","zelenina","food","#fb8500","#d8f3dc","#7fb069",["zelenin","mrkv","repa","repu","tahal dedko","sosovic","hrasok","fazu"]],
+ ["fruit","ovocie","food","#ef476f","#cdeffd","#9fe8a8",["ovocie","hrusk","ceresn","slivk","hrozno","pomeranc","pomaranc","citron","melon","ananas"]],
+ ["milk","mliečko","food","#ffffff","#ffe8c2","#ffd6a5",["mliek","mlieck","kakao"]],
+ ["icecream","zmrzlina","food","#f7a8d8","#cdeffd","#ffd6a5",["zmrzlin"]],
+ ["chocolate","čokoláda","food","#7f4f24","#ffe8c2","#ffd6a5",["cokolad","coko"]],
+ ["pancake","palacinky","food","#f4a259","#ffe8c2","#ffd6a5",["palacink"]],
+ ["pizza","pizza","food","#ffb703","#ffe8c2","#ffd6a5",["pizza"]],
+ ["egg","vajíčko","food","#ffffff","#d8f3dc","#9fe8a8",["vajc","vajick","velkonoc","kraslic"]],
+ ["school","škôlka","place","#ffb703","#cdeffd","#9fe8a8",["skol","prvacik","ucebnic"]],
+ ["family","rodina","person","#ef476f","#ffe5f1","#9fe8a8",["kamarat","priatel","rodin","rodink","mama","mamk","mamick","tato","ocko","babick","babka","dedko","sestrick","bratcek","kamos","supermama","dospely","baba=","slepa baba"]],
+ ["dance","tanec","music","#9b5de5","#ffe5f1","#ffd6a5",["tanec","tanc","tani","disko","hopk","skac","poskak","rozcvick","cvicit","gymnastik","minidisko","*disko"]],
+ ["drum","bubon","music","#e63946","#ffe8c2","#ffd6a5",["bubon","bubn","bim","bum"]],
+ ["guitar","gitara","music","#f4a259","#ffe8c2","#ffd6a5",["gitar"]],
+ ["piano","klavír","music","#263238","#ffe8c2","#ffd6a5",["klavir","pian"]],
+ ["violin","husle","music","#a9713f","#ffe8c2","#ffd6a5",["husl"]],
+ ["trumpet","trúbka","music","#ffd60a","#ffe8c2","#ffd6a5",["trubk","trubet","tuba","fanfar"]],
+ ["record","gramofón","music","#263238","#ffe8c2","#ffd6a5",["gramofon"]],
+ ["music","hudba","music","#4361ee","#ffe5f1","#ffd6a5",["hudb","spiev","melodi","nota","noty","piesen","piesn","muzikant","orchestr","pesnick"]],
+ ["ball","lopta","object","#ef476f","#cdeffd","#9fe8a8",["lopt","futbal","basketbal","klbko"]],
+ ["carousel","kolotoč","place","#ef476f","#cdeffd","#ffd6a5",["kolotoc","kolo kolo","atrakci"]],
+ ["slide","šmykľavka","place","#06d6a0","#cdeffd","#9fe8a8",["smyklavk","tobogan","ihrisk","trampolin"]],
+ ["castle","hrad","place","#b8b8c8","#cdeffd","#9fe8a8",["hrad","zamok","kral=","kralovn","rytier","rozpravk","brana","zlatá brana","zlata brana"]],
+ ["princess","princezná","person","#f7a8d8","#ffe5f1","#ffd6a5",["princezn","vila=","vily","sukien"]],
+ ["witch","čarodejnica","person","#5a189a","#2b2d5c","#3d406e",["carodejnic","bosork","strig","rumburak"]],
+ ["pirate","pirát","person","#263238","#cdeffd","#4cc9f0",["pirat","namornik"]],
+ ["treasure","poklad","object","#ffd60a","#ffe8c2","#e9c46a",["poklad"]],
+ ["firefighter","hasič","person","#e63946","#cdeffd","#b8b8b8",["hasic","poziarn"]],
+ ["police","policajt","person","#4361ee","#cdeffd","#b8b8b8",["policajt","polici","policajn"]],
+ ["doctor","lekár","person","#ffffff","#dff3ff","#b8d8ea",["lekar","doktor","zdravotn","lekaren"]],
+ ["chef","kuchár","person","#ffffff","#ffe8c2","#ffd6a5",["kuchar","kuchark","varenie","recept","polievk","papam","chlieb"]],
+ ["clown","klaun","person","#ef476f","#ffe5f1","#ffd6a5",["klaun","saso","cirkus","karneval"]],
+ ["magician","kúzelník","person","#5a189a","#2b2d5c","#3d406e",["kuzelnik","kuzl","carovn"]],
+ ["robot","robot","object","#8d99ae","#dff3ff","#b8d8ea",["robot"]],
+ ["dinosaur","dinosaurus","animal","#43aa8b","#d8f3dc","#7fb069",["dinosaurus","dino","pravek","cesta do praveku","t rex","trex"]],
+ ["rainbow","dúha","nature","#ef476f","#aee7ff","#9fe8a8",["duh","farb","farebn","carbick","obdobia"]],
+ ["numbers","čísla","symbol","#4361ee","#ffe8c2","#ffd6a5",["cisl","ciselk","pocitaj","matemat","raz dva tri","en ten","statistik","kalendar"]],
+ ["letters","písmenká","symbol","#e63946","#ffe8c2","#ffd6a5",["abeced","pismenk","pismen","abc=","samohlask","slovo"]],
+ ["teeth","zúbky","object","#ffffff","#dff3ff","#b8d8ea",["zub","zubar"]],
+ ["bath","kúpeľ","object","#4cc9f0","#dff3ff","#b8d8ea",["kupel","vana=","sprch","mydl","bublink","umyv"]],
+ ["sleep","spánok","nature","#ffe66d","#23255c","#3d406e",["spi=","spink","hajaj","haja","buvaj","uspavank","dobru noc","snick","postielk","perink","lalabaj","lullaby","vyspi","spat","sniva","spiac"]],
+ ["hands","rúčky","person","#f4a259","#ffe8c2","#ffd6a5",["paci","tlesk","tuk","tapi","tap","dlane","paste","kamen papier","ahoj","pa pa","rozluck"]],
+ ["feet","nožičky","person","#4361ee","#ffe8c2","#ffd6a5",["nohy","nozick","noha","dupi","dup","slapy","krok","topank","cizm","backork"]],
+ ["body","telo","person","#06d6a0","#ffe8c2","#ffd6a5",["telo","hlava","ramena","kolena","palce","oci","ocka","usi","uska","nos=","usta","brusk","prst","labk","nadych"]],
+ ["heart","srdiečko","symbol","#e63946","#ffe5f1","#ffd6a5",["srdc","srdieck","laska","lubim"]],
+ ["smile","úsmev","symbol","#ffd60a","#ffe8c2","#ffd6a5",["stastn","smiech","usmev","usmievaj"]],
+ ["cloud","obláčik","nature","#ffffff","#aee7ff","#9fe8a8",["oblak","oblacik","mrak"]],
+ ["wind","vietor","nature","#4cc9f0","#cdeffd","#9fe8a8",["vietor","vetrik","fukaj"]],
+ ["sea","more","nature","#4361ee","#aee7ff","#4cc9f0",["more=","mors","ocean","plaz","vlny","piesok","voda=","vodick","potok","rieka","jazero","rybnik"]],
+ ["mountain","hora","nature","#8d99ae","#cdeffd","#7fb069",["hora=","horou","hory","vrch","kopc"]],
+ ["house","domček","place","#fb8500","#cdeffd","#9fe8a8",["domcek","domov","doma=","dom=","chalup","strech","pec=","kominar"]],
+ ["garden","záhrada","place","#57cc4a","#cdeffd","#9fe8a8",["zahrad"]],
+ ["farm","farma","place","#e63946","#cdeffd","#9fe8a8",["farma=","farmar","gazda"]],
+ ["doll","bábika","object","#f7a8d8","#ffe5f1","#ffd6a5",["babika","hrack","malicka som","labubu","baby","strapat"]],
+ ["book","knižka","object","#4361ee","#ffe8c2","#ffd6a5",["knizk","kniha","leporelo"]],
+ ["phone","telefón","object","#263238","#dff3ff","#b8d8ea",["mobil","telefon","halo"]],
+ ["trophy","pohár","object","#ffd60a","#ffe8c2","#ffd6a5",["sampion","pohar","medail"]],
+ ["earth","Zem","nature","#4361ee","#23255c","#3d406e",["plast","zem=","planeta"]],
+ ["fire","oheň","nature","#fb8500","#ffe8c2","#e9c46a",["ohen","ohien","plamen","svieck"]]
+];
+var KIDS_MOTIFS = {};
+KIDS_MOTIF_DEFS.forEach(function(d){
+  KIDS_MOTIFS[d[0]] = { id:d[0], label:d[1], group:d[2], color:d[3],
+                        bg:d[4], ground:d[5], keys:d[6] };
+});
+/* Motív podľa interpreta – len záloha pre pesničku, ktorej názov
+   motív neprezradí, a len ak v okruhu nie je dosť pesničiek
+   s rozpoznateľným motívom z názvu (inak sa taká pesnička
+   v detskom kole jednoducho vymení za inú). */
+var KIDS_ARTIST_MOTIF = [
+ ["paci pac","hands"],["miro jaros","dance"],["spievankovo","music"],
+ ["smejko","dance"],["tanculienka","dance"],["fiha","rainbow"],
+ ["tarajko","clown"],["popletajka","clown"],["usmievanka","sun"],
+ ["duhalka","rainbow"],["mici a mnau","cat"],["hanicka a murko","cat"],
+ ["dada patrasova","dance"],["peter nagy","guitar"],
+ ["maria podhradska","music"],["richard canaky","music"],
+ ["slovenske detske","music"],["pesnicky pre deti","music"],
+ ["detske pesnicky","music"],["snicek","sleep"],["michal kentos","music"]
+];
+var KIDS_ARTIST_KEYS = KIDS_ARTIST_MOTIF.map(function(x){ return x[0]; })
+  .concat(["detske pesnicky ceskoslovenska"]);
+function kidsMotifFromTitle(title){
+  var norm = kidsNormalize(title);
+  if (!norm) return null;
+  var padded = " " + norm + " ";
+  var best = null;
+  KIDS_MOTIF_DEFS.forEach(function(def, order){
+    def[6].forEach(function(key){
+      var pos = -1;
+      if (key.charAt(0) === "*"){
+        pos = norm.indexOf(key.slice(1));
+      } else if (key.slice(-1) === "="){
+        var i = padded.indexOf(" " + key.slice(0,-1) + " ");
+        if (i >= 0) pos = i;
+      } else if (key.indexOf(" ") >= 0){
+        var j = padded.indexOf(" " + key);
+        if (j >= 0) pos = j;
+      } else {
+        var k = padded.indexOf(" " + key);
+        if (k >= 0) pos = k;
+      }
+      if (pos < 0) return;
+      if (!best || pos < best.pos ||
+          (pos === best.pos && (key.length > best.keyLen ||
+           (key.length === best.keyLen && order < best.order))))
+        best = { id:def[0], pos:pos, keyLen:key.length, order:order };
+    });
+  });
+  return best ? best.id : null;
+}
+function kidsMotifFromArtist(artist){
+  var na = kidsNormalize(artist);
+  for (var i=0;i<KIDS_ARTIST_MOTIF.length;i++)
+    if (na.indexOf(KIDS_ARTIST_MOTIF[i][0]) >= 0)
+      return KIDS_ARTIST_MOTIF[i][1];
+  return null;
+}
+/* {id, source:"title"|"artist"} alebo null, ak sa motív
+   z názvu ani interpreta nedá určiť. */
+function kidsMotifForTrack(track){
+  if (!track) return null;
+  var byTitle = kidsMotifFromTitle(track.title);
+  if (byTitle) return { id:byTitle, source:"title" };
+  var byArtist = kidsMotifFromArtist(track.artist);
+  if (byArtist) return { id:byArtist, source:"artist" };
+  return null;
+}
+function kidsIsKidsArtist(artist){
+  var na = kidsNormalize(artist);
+  return KIDS_ARTIST_KEYS.some(function(k){ return na.indexOf(k) >= 0; });
+}
+function kidsNameLooksKids(name){
+  var n = " " + kidsNormalize(name) + " ";
+  return / detsk| deti | detom| deticky| rozpravk| uspavank| skolkar| kids | children | paci pac| spievankovo| smejko| tanculienka| fiha| duhalka| usmievanka| tarajko/.test(n);
+}
+/* Je vlastný okruh detský? Buď je tak označený pri generovaní
+   (kids:true), alebo to prezradí názov („detská hudba“), alebo
+   väčšina pesničiek je od detských interpretov – tak sa
+   rozpozná aj okruh uložený ešte vo verzii v11. */
+function kidsCategoryIsKids(cc){
+  if (!cc) return false;
+  if (cc.kids) return true;
+  if (kidsNameLooksKids(cc.name)) return true;
+  var tracks = cc.tracks || [];
+  if (!tracks.length) return false;
+  var kids = tracks.filter(function(t){ return kidsIsKidsArtist(t.artist); }).length;
+  return kids >= Math.max(3, Math.ceil(tracks.length/2));
+}
+
+/* ---- kreslenie motívov: veľké tvary, hrubé obrysy, sýte farby ---- */
+var KOUT = "#263238";
+function kFill(fill, extra){
+  extra = extra||"";
+  if (extra.indexOf('stroke=')>=0) return ' fill="'+fill+'"'+extra;
+  return ' fill="'+fill+'" stroke="'+KOUT+'" stroke-width="6"'
+    +' stroke-linejoin="round" stroke-linecap="round"'+extra;
+}
+function kC(cx,cy,r,fill,extra){ return '<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'"'+kFill(fill,extra)+'/>'; }
+function kE(cx,cy,rx,ry,fill,extra){ return '<ellipse cx="'+cx+'" cy="'+cy+'" rx="'+rx+'" ry="'+ry+'"'+kFill(fill,extra)+'/>'; }
+function kR(x,y,w,h,rx,fill,extra){ return '<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+rx+'"'+kFill(fill,extra)+'/>'; }
+function kP(d,fill,extra){ return '<path d="'+d+'"'+kFill(fill,extra)+'/>'; }
+function kL(x1,y1,x2,y2,color,w){
+  return '<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="'+color
+    +'" stroke-width="'+(w||7)+'" stroke-linecap="round"/>';
+}
+function kPath(d,color,w){
+  return '<path d="'+d+'" fill="none" stroke="'+color+'" stroke-width="'+(w||7)
+    +'" stroke-linecap="round" stroke-linejoin="round"/>';
+}
+function kT(x,y,text,size,fill){
+  return '<text x="'+x+'" y="'+y+'" font-size="'+size+'" font-weight="900"'
+    +' font-family="system-ui,sans-serif" text-anchor="middle" fill="'+fill
+    +'" stroke="'+KOUT+'" stroke-width="1.5">'+text+'</text>';
+}
+function kEye(x,y,r){
+  r = r||7;
+  return '<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+KOUT+'"/>'
+    +'<circle cx="'+(x+r*0.35)+'" cy="'+(y-r*0.35)+'" r="'+(r*0.38)+'" fill="#fff"/>';
+}
+function kSmile(cx,cy,r){
+  return kPath('M '+(cx-r)+' '+cy+' Q '+cx+' '+(cy+r*1.15)+' '+(cx+r)+' '+cy, KOUT, 6);
+}
+function kCheeks(cx,cy,dx){
+  return '<circle cx="'+(cx-dx)+'" cy="'+cy+'" r="10" fill="#ffb3c6" opacity=".85"/>'
+    +'<circle cx="'+(cx+dx)+'" cy="'+cy+'" r="10" fill="#ffb3c6" opacity=".85"/>';
+}
+function kFace(cx,cy,dx){
+  dx = dx||26;
+  return kEye(cx-dx,cy,7)+kEye(cx+dx,cy,7)+kSmile(cx,cy+12,16)+kCheeks(cx,cy+16,dx+16);
+}
+function kCloud(x,y,s,fill){
+  fill = fill||"#ffffff";
+  return '<g fill="'+fill+'"><ellipse cx="'+x+'" cy="'+y+'" rx="'+(52*s)+'" ry="'+(30*s)+'"/>'
+    +'<ellipse cx="'+(x-38*s)+'" cy="'+(y+8*s)+'" rx="'+(36*s)+'" ry="'+(24*s)+'"/>'
+    +'<ellipse cx="'+(x+40*s)+'" cy="'+(y+8*s)+'" rx="'+(38*s)+'" ry="'+(25*s)+'"/></g>';
+}
+function kSunSmall(x,y,r){
+  var rays="";
+  for (var i=0;i<8;i++){
+    var a=i*Math.PI/4;
+    rays += kL(x+Math.cos(a)*(r+6), y+Math.sin(a)*(r+6),
+               x+Math.cos(a)*(r+20), y+Math.sin(a)*(r+20), "#ffb703", 7);
+  }
+  return rays+kC(x,y,r,"#ffd60a")+kEye(x-r*0.35,y-2,4)+kEye(x+r*0.35,y-2,4)
+    +kSmile(x,y+4,r*0.42);
+}
+function kStar(x,y,r,fill){
+  var pts=[];
+  for (var i=0;i<10;i++){
+    var a=-Math.PI/2+i*Math.PI/5, rr=i%2?r*0.45:r;
+    pts.push((x+Math.cos(a)*rr).toFixed(1)+","+(y+Math.sin(a)*rr).toFixed(1));
+  }
+  return '<polygon points="'+pts.join(" ")+'"'+kFill(fill||"#ffd60a")+'/>';
+}
+function kHeart(x,y,s,fill){
+  return kP('M '+x+' '+(y+34*s)+' C '+(x-58*s)+' '+(y-6*s)+' '+(x-34*s)+' '+(y-48*s)
+    +' '+x+' '+(y-22*s)+' C '+(x+34*s)+' '+(y-48*s)+' '+(x+58*s)+' '+(y-6*s)
+    +' '+x+' '+(y+34*s)+' Z', fill||"#e63946");
+}
+function kNote(x,y,s,fill){
+  return '<g fill="'+fill+'"><ellipse cx="'+x+'" cy="'+y+'" rx="'+(15*s)+'" ry="'+(11*s)
+    +'"/><rect x="'+(x+11*s)+'" y="'+(y-58*s)
+    +'" width="'+(7*s)+'" height="'+(58*s)+'" rx="3"/>'
+    +'<path d="M '+(x+11*s)+' '+(y-58*s)+' Q '+(x+42*s)+' '+(y-50*s)+' '+(x+34*s)+' '+(y-24*s)
+    +' Q '+(x+28*s)+' '+(y-40*s)+' '+(x+11*s)+' '+(y-42*s)+' Z"/></g>';
+}
+/* postavička: x = stred, feet = chodidlá; arm: up|out|down */
+function kPerson(x,feet,shirt,pants,hair,arm,skin){
+  skin = skin||"#ffd9b3";
+  var headY = feet-152, shY = feet-112;
+  var arms = arm==="up"
+    ? kL(x-30,shY+8,x-72,shY-42,skin,15)+kL(x+30,shY+8,x+72,shY-42,skin,15)
+    : arm==="out"
+    ? kL(x-30,shY+8,x-76,shY+22,skin,15)+kL(x+30,shY+8,x+76,shY+22,skin,15)
+    : kL(x-30,shY+8,x-58,shY+58,skin,15)+kL(x+30,shY+8,x+58,shY+58,skin,15);
+  return kL(x-16,feet-48,x-20,feet-6,pants,19)+kL(x+16,feet-48,x+20,feet-6,pants,19)
+    +kE(x-24,feet-4,17,9,"#263238")+kE(x+24,feet-4,17,9,"#263238")
+    +arms
+    +kR(x-36,shY,72,70,20,shirt)
+    +kC(x,headY,36,skin)
+    +kP('M '+(x-36)+' '+(headY-6)+' A 36 36 0 0 1 '+(x+36)+' '+(headY-6)
+        +' L '+(x+36)+' '+(headY-18)+' A 36 30 0 0 0 '+(x-36)+' '+(headY-18)+' Z', hair)
+    +kFace(x,headY+4,14);
+}
+function kWheel(x,y,r,fill){
+  return kC(x,y,r,fill||"#263238")+kC(x,y,r*0.45,"#e9ecef")+kC(x,y,r*0.16,"#8d99ae");
+}
+function kTree(x,base,s,leaf){
+  return kR(x-11*s,base-78*s,22*s,78*s,9*s,"#8a5a33")
+    +kC(x,base-128*s,58*s,leaf||"#2a9d4a")+kC(x-46*s,base-96*s,40*s,leaf||"#2a9d4a")
+    +kC(x+46*s,base-96*s,40*s,leaf||"#2a9d4a");
+}
+function kFlower(x,base,s,petal,center){
+  var out=kPath('M '+x+' '+base+' Q '+(x+8*s)+' '+(base-52*s)+' '+x+' '+(base-92*s),"#2a9d4a",8*s)
+    +kE(x-20*s,base-42*s,22*s,11*s,"#57cc4a")
+    +kE(x+22*s,base-58*s,22*s,11*s,"#57cc4a");
+  for (var i=0;i<6;i++){
+    var a=i*Math.PI/3;
+    out += kC(x+Math.cos(a)*34*s, base-112*s+Math.sin(a)*34*s, 25*s, petal);
+  }
+  return out+kC(x,base-112*s,24*s,center||"#ffd60a")+kFace(x,base-116*s,10*s);
+}
+var KIDS_ART = {
+tractor:function(){ return kCloud(322,52,.8)
+  +kR(96,118,150,58,16,"#e63946")+kR(150,52,86,78,14,"#e63946")
+  +kR(162,64,62,50,10,"#aee7ff")+kR(238,132,74,34,12,"#c1121f")
+  +kR(112,66,16,54,7,"#8d99ae")+kCloud(118,48,.55,"#e9ecef")
+  +kWheel(150,208,52)+kWheel(282,224,34)
+  +kC(150,208,16,"#ffd60a")+kC(282,224,11,"#ffd60a")
+  +kC(306,150,10,"#ffe66d"); },
+excavator:function(){ return kR(70,196,190,44,22,"#495057")
+  +kC(104,218,15,"#adb5bd")+kC(150,218,15,"#adb5bd")+kC(196,218,15,"#adb5bd")+kC(234,218,15,"#adb5bd")
+  +kR(96,122,118,78,16,"#ffb703")+kR(118,66,76,66,14,"#ffb703")
+  +kR(130,78,52,42,9,"#aee7ff")
+  +kPath('M 208 138 L 292 78 L 330 140',"#fb8500",30)
+  +kP('M 330 140 L 372 140 L 356 196 L 316 188 Z',"#8d99ae")
+  +kE(330,252,66,20,"#c98a4b"); },
+trafficlight:function(){ return kR(188,196,24,76,8,"#495057")
+  +kR(148,26,104,196,26,"#263238")
+  +kC(200,72,34,"#e63946")+kC(200,140,34,"#ffd60a")+kC(200,208,34,"#2a9d4a")
+  +kC(188,60,9,"#ffffff",' stroke="none" opacity=".65"')
+  +kC(188,128,9,"#ffffff",' stroke="none" opacity=".65"')
+  +kC(188,196,9,"#ffffff",' stroke="none" opacity=".65"')
+  +kR(70,252,260,14,7,"#ffffff",' stroke="none" opacity=".8"'); },
+train:function(){ return kCloud(120,44,.75,"#e9ecef")+kCloud(168,30,.6,"#ffffff")
+  +kR(66,128,190,84,18,"#4361ee")+kR(196,72,84,140,16,"#3a0ca3")
+  +kR(212,88,52,46,9,"#aee7ff")+kR(84,84,34,52,9,"#263238")
+  +kP('M 66 212 L 34 246 L 66 246 Z',"#e63946")
+  +kC(92,160,17,"#ffe66d")+kR(120,146,52,34,8,"#aee7ff")
+  +kWheel(112,228,27)+kWheel(196,228,27)+kWheel(262,228,27)
+  +kL(30,258,372,258,"#8a5a33",9)
+  +kL(70,246,70,270,"#8a5a33",8)+kL(150,246,150,270,"#8a5a33",8)
+  +kL(230,246,230,270,"#8a5a33",8)+kL(310,246,310,270,"#8a5a33",8); },
+car:function(){ return kP('M 52 206 Q 58 158 118 150 L 150 104 Q 158 88 184 88 L 252 88 Q 276 88 292 112 L 322 148 Q 356 156 358 190 L 358 206 Q 358 222 340 222 L 70 222 Q 52 222 52 206 Z',"#ef476f")
+  +kP('M 158 146 L 184 104 L 214 104 L 214 146 Z',"#aee7ff")
+  +kP('M 226 146 L 226 104 L 250 104 Q 266 104 280 126 L 292 146 Z',"#aee7ff")
+  +kC(340,182,11,"#ffe66d")+kR(56,176,16,18,6,"#e63946")
+  +kWheel(118,224,34)+kWheel(292,224,34)
+  +kL(20,262,384,262,"#ffffff",8); },
+bus:function(){ return kR(56,58,288,158,30,"#ffb703")
+  +kR(76,80,58,52,10,"#aee7ff")+kR(146,80,58,52,10,"#aee7ff")
+  +kR(216,80,58,52,10,"#aee7ff")+kR(286,80,42,52,10,"#aee7ff")
+  +kR(150,142,100,30,12,"#ffffff")+kT(200,166,"BUS",24,"#e63946")
+  +kC(84,196,13,"#ffe66d")+kC(316,196,13,"#ffe66d")
+  +kWheel(118,224,32)+kWheel(284,224,32)
+  +kL(20,262,384,262,"#ffffff",8); },
+truck:function(){ return kR(44,84,196,128,14,"#4cc9f0")
+  +kP('M 240 212 L 240 128 Q 240 112 258 112 L 296 112 Q 314 112 328 136 L 352 176 Q 360 190 360 212 Z',"#fb8500")
+  +kP('M 254 158 L 254 126 L 292 126 Q 306 126 316 144 L 326 158 Z',"#aee7ff")
+  +kC(142,148,34,"#ffffff")+kStar(142,148,24,"#ffd60a")
+  +kWheel(104,224,32)+kWheel(196,224,32)+kWheel(306,224,32)
+  +kL(20,262,384,262,"#ffffff",8); },
+ambulance:function(){ return kR(44,84,220,128,18,"#ffffff")
+  +kP('M 264 212 L 264 128 Q 264 112 282 112 L 312 112 Q 330 112 342 138 L 358 176 Q 364 192 364 212 Z',"#ffffff")
+  +kP('M 278 158 L 278 126 L 308 126 Q 322 126 332 146 L 338 158 Z',"#aee7ff")
+  +kR(128,108,26,76,6,"#e63946")+kR(103,133,76,26,6,"#e63946")
+  +kR(44,188,320,16,6,"#e63946")
+  +kWheel(108,224,32)+kWheel(300,224,32)
+  +kL(20,262,384,262,"#ffffff",8); },
+boat:function(){ return kSunSmall(66,54,30)+kCloud(322,50,.8)
+  +kL(200,52,200,196,"#8a5a33",10)
+  +kP('M 210 60 L 210 188 L 300 188 Z',"#ffffff")
+  +kP('M 190 84 L 190 188 L 118 188 Z',"#ffd60a")
+  +kP('M 200 52 L 244 64 L 200 78 Z',"#e63946")
+  +kP('M 84 198 L 322 198 L 288 248 L 122 248 Z',"#a9713f")
+  +kR(84,198,238,18,8,"#e63946")
+  +kPath('M 20 264 Q 55 246 90 264 T 160 264 T 230 264 T 300 264 T 370 264',"#ffffff",8); },
+plane:function(){ return kCloud(76,66,.9)+kCloud(330,226,.85)+kCloud(96,240,.7)
+  +kP('M 46 168 Q 46 138 96 132 L 286 118 Q 348 114 362 142 Q 368 158 344 168 L 110 188 Q 52 190 46 168 Z',"#ffffff")
+  +kP('M 76 140 L 44 84 L 92 84 L 124 134 Z',"#e63946")
+  +kP('M 196 176 L 150 238 L 204 238 L 252 172 Z',"#4361ee")
+  +kC(150,148,13,"#aee7ff")+kC(196,145,13,"#aee7ff")+kC(242,142,13,"#aee7ff")
+  +kP('M 312 126 Q 342 128 354 144 L 312 148 Z',"#aee7ff")
+  +kR(120,132,120,16,8,"#e63946"); },
+helicopter:function(){ return kCloud(70,240,.8)+kCloud(336,66,.8)
+  +kL(70,52,330,52,"#263238",12)+kC(200,52,14,"#e63946")
+  +kL(200,52,200,92,"#263238",10)
+  +kE(188,152,96,62,"#ffd60a")
+  +kP('M 118 128 Q 150 96 208 100 Q 240 104 238 140 L 236 176 L 140 182 Q 112 162 118 128 Z',"#aee7ff")
+  +kP('M 276 140 L 356 112 L 362 140 L 282 166 Z',"#fb8500")
+  +kL(356,92,356,158,"#263238",10)+kC(356,125,11,"#e63946")
+  +kL(128,232,262,232,"#263238",10)+kL(150,206,140,232,"#263238",9)+kL(240,206,250,232,"#263238",9)
+  +kFace(196,150,20); },
+rocket:function(){ return kStar(62,56,17)+kStar(338,70,20)+kStar(70,214,14)+kStar(344,206,15)+kStar(300,140,11)
+  +kP('M 200 22 Q 258 84 254 176 L 146 176 Q 142 84 200 22 Z',"#ffffff")
+  +kP('M 200 22 Q 232 58 246 104 L 154 104 Q 168 58 200 22 Z',"#e63946")
+  +kC(200,138,30,"#aee7ff")+kFace(200,136,12)
+  +kP('M 150 158 Q 104 196 100 244 L 152 222 Z',"#e63946")
+  +kP('M 250 158 Q 296 196 300 244 L 248 222 Z',"#e63946")
+  +kP('M 172 222 Q 200 286 228 222 Q 214 240 200 240 Q 186 240 172 222 Z',"#ffb703")
+  +kP('M 186 226 Q 200 262 214 226 Q 200 238 186 226 Z',"#fb8500"); },
+balloon:function(){ return kCloud(70,220,.85)+kCloud(338,96,.75)+kCloud(86,70,.65)
+  +kP('M 200 30 Q 286 30 292 112 Q 296 176 232 208 L 168 208 Q 104 176 108 112 Q 114 30 200 30 Z',"#ef476f")
+  +kP('M 200 30 Q 238 34 248 112 Q 254 172 222 208 L 178 208 Q 146 172 152 112 Q 162 34 200 30 Z',"#ffd60a")
+  +kP('M 200 30 Q 216 60 216 122 Q 216 178 206 208 L 194 208 Q 184 178 184 122 Q 184 60 200 30 Z',"#4361ee")
+  +kL(172,208,182,238,"#8a5a33",6)+kL(228,208,218,238,"#8a5a33",6)
+  +kR(172,238,56,40,9,"#a9713f")+kFace(200,116,24); },
+bicycle:function(){ return kWheel(104,222,46,"#263238")+kWheel(302,222,46,"#263238")
+  +kPath('M 104 222 L 176 222 L 146 142 L 104 222 M 176 222 L 238 140 L 302 222 M 146 142 L 238 140',"#06d6a0",11)
+  +kL(128,132,168,132,"#263238",11)+kL(238,140,252,112,"#263238",10)
+  +kPath('M 232 106 Q 256 96 268 112',"#263238",9)
+  +kC(176,222,15,"#ffd60a")+kL(176,222,196,196,"#263238",8)+kL(176,222,156,248,"#263238",8)
+  +kSunSmall(338,56,28)+kCloud(72,58,.75); },
+scooter:function(){ return kSunSmall(66,56,28)+kCloud(330,58,.8)
+  +kWheel(112,240,30)+kWheel(304,240,30)
+  +kPath('M 112 240 L 196 240 L 282 240',"#9b5de5",16)
+  +kPath('M 304 240 L 282 118',"#9b5de5",15)
+  +kL(240,104,324,104,"#263238",12)+kC(240,104,11,"#e63946")+kC(324,104,11,"#e63946")
+  +kP('M 84 240 Q 84 198 124 196 L 132 240 Z',"#ef476f")
+  +kStar(196,196,24,"#ffd60a"); },
+elephant:function(){ return kE(196,178,104,76,"#9db4d0")
+  +kR(126,222,30,52,13,"#9db4d0")+kR(232,222,30,52,13,"#9db4d0")
+  +kC(292,138,62,"#9db4d0")+kE(252,140,38,50,"#c9d6ea")
+  +kPath('M 338 158 Q 368 196 348 240',"#9db4d0",30)
+  +kPath('M 322 196 Q 344 214 338 232',"#ffffff",13)
+  +kEye(300,126,8)+kCheeks(306,158,0)
+  +kPath('M 96 150 Q 74 190 88 224',"#9db4d0",13)
+  +kFlower(66,282,.62,"#f7a8d8"); },
+frog:function(){ return kE(200,258,150,30,"#57cc4a")
+  +kC(104,252,20,"#57cc4a")+kC(300,252,20,"#57cc4a")
+  +kE(200,196,92,72,"#57cc4a")+kE(200,222,56,44,"#eaffb0")
+  +kC(146,112,30,"#57cc4a")+kC(254,112,30,"#57cc4a")
+  +kC(146,112,21,"#ffffff")+kC(254,112,21,"#ffffff")
+  +kEye(146,114,10)+kEye(254,114,10)
+  +kPath('M 138 168 Q 200 214 262 168',KOUT,7)+kCheeks(200,176,72)
+  +kFlower(322,282,.55,"#f7a8d8")+kFlower(76,282,.5,"#ffffff","#ffb703"); },
+dog:function(){ return kE(196,196,96,62,"#c98a4b")
+  +kR(128,232,26,44,12,"#c98a4b")+kR(238,232,26,44,12,"#c98a4b")
+  +kPath('M 104 176 Q 62 150 58 104',"#c98a4b",20)
+  +kC(292,138,58,"#e0aa6e")+kE(250,128,24,48,"#8a5a33")
+  +kE(326,162,34,26,"#ffe8c2")+kE(348,150,15,11,"#263238")
+  +kEye(292,124,8)+kPath('M 330 176 Q 344 188 356 178',KOUT,6)
+  +kE(196,182,34,24,"#8a5a33")+kR(252,178,58,18,9,"#e63946")
+  +kC(282,202,11,"#ffd60a"); },
+cat:function(){ return kPath('M 292 232 Q 356 226 350 150',"#fb8500",24)
+  +kE(196,214,82,56,"#fb8500")+kR(140,248,24,34,11,"#fb8500")+kR(228,248,24,34,11,"#fb8500")
+  +kP('M 118 108 L 104 42 L 162 76 Z',"#fb8500")+kP('M 282 108 L 296 42 L 238 76 Z',"#fb8500")
+  +kP('M 124 92 L 118 60 L 146 78 Z',"#ffb3c6")+kP('M 276 92 L 282 60 L 254 78 Z',"#ffb3c6")
+  +kC(200,140,84,"#ffb703")
+  +kL(164,72,164,94,"#fb8500",9)+kL(200,64,200,88,"#fb8500",9)+kL(236,72,236,94,"#fb8500",9)
+  +kEye(166,138,9)+kEye(234,138,9)
+  +kP('M 188 164 L 212 164 L 200 178 Z',"#ef476f")
+  +kPath('M 200 178 Q 186 194 168 186 M 200 178 Q 214 194 232 186',KOUT,6)
+  +kL(96,158,140,166,"#263238",5)+kL(98,182,140,178,"#263238",5)
+  +kL(304,158,260,166,"#263238",5)+kL(302,182,260,178,"#263238",5)
+  +kCheeks(200,176,62); },
+horse:function(){ return kE(178,188,102,60,"#a9713f")
+  +kR(104,224,26,56,12,"#a9713f")+kR(226,224,26,56,12,"#a9713f")
+  +kPath('M 84 164 Q 52 208 66 258',"#5a3a1a",24)
+  +kP('M 238 168 L 292 84 Q 306 64 330 76 L 356 92 Q 368 102 358 118 L 330 152 Q 318 166 296 162 L 268 196 Z',"#c98a4b")
+  +kP('M 252 150 L 292 78 Q 282 62 262 70 Q 232 104 232 158 Z',"#5a3a1a")
+  +kP('M 300 72 L 292 40 L 322 58 Z',"#c98a4b")
+  +kEye(316,104,8)+kE(348,128,17,13,"#e0aa6e")+kC(350,126,5,"#263238")
+  +kR(150,140,76,44,14,"#e63946")+kL(188,184,188,224,"#8a5a33",8); },
+cow:function(){ return kE(192,192,102,64,"#ffffff")
+  +kR(118,230,28,48,13,"#ffffff")+kR(236,230,28,48,13,"#ffffff")
+  +kE(150,176,36,26,"#263238")+kE(228,210,30,22,"#263238")
+  +kE(196,248,34,20,"#ffb3c6")
+  +kPath('M 92 168 Q 66 206 78 244',"#ffffff",13)+kE(80,250,14,20,"#263238")
+  +kC(300,140,56,"#ffffff")
+  +kP('M 262 104 Q 238 74 214 84 Q 232 108 254 120 Z',"#ffe8c2")
+  +kP('M 338 104 Q 362 74 386 84 Q 368 108 346 120 Z',"#ffe8c2")
+  +kE(248,142,22,15,"#ffb3c6")
+  +kE(352,142,22,15,"#ffb3c6")
+  +kEye(282,130,8)+kEye(322,130,8)
+  +kE(302,170,38,26,"#ffb3c6")+kC(288,168,6,"#c25e7e")+kC(316,168,6,"#c25e7e"); },
+pig:function(){ return kE(192,200,104,68,"#ffb3c6")
+  +kR(122,240,28,40,13,"#ffb3c6")+kR(236,240,28,40,13,"#ffb3c6")
+  +kPath('M 92 184 Q 58 176 62 146 Q 84 138 86 160',"#ef7fa5",10)
+  +kC(298,152,60,"#ffc2d4")
+  +kP('M 258 116 L 244 72 L 292 92 Z',"#ffb3c6")+kP('M 332 112 L 344 70 L 306 94 Z',"#ffb3c6")
+  +kEye(282,140,8)+kEye(322,140,8)
+  +kE(302,172,30,23,"#ff8fab")+kC(291,172,6,"#c25e7e")+kC(313,172,6,"#c25e7e")
+  +kCheeks(302,196,44); },
+chicken:function(){ return kP('M 104 190 Q 48 150 58 88 Q 92 118 116 140 Q 92 96 118 62 Q 142 112 150 150 Z',"#4361ee")
+  +kE(198,196,88,68,"#ffffff")+kE(196,202,48,38,"#ffe8c2")
+  +kL(176,258,176,282,"#fb8500",8)+kL(222,258,222,282,"#fb8500",8)
+  +kC(292,128,50,"#ffffff")
+  +kC(268,76,17,"#e63946")+kC(294,64,19,"#e63946")+kC(320,78,16,"#e63946")
+  +kP('M 336 122 L 378 140 L 336 158 Z',"#ffb703")
+  +kE(318,176,15,24,"#e63946")+kEye(300,122,8)+kCheeks(306,150,30); },
+duck:function(){ return kE(192,206,98,62,"#ffd60a")
+  +kP('M 100 188 Q 62 168 58 132 Q 96 140 116 164 Z',"#ffb703")
+  +kE(190,210,52,36,"#ffb703")
+  +kC(296,140,54,"#ffd60a")
+  +kE(346,156,36,19,"#fb8500")+kL(316,156,378,156,"#c25e00",5)
+  +kEye(300,128,8)+kCheeks(306,160,34)
+  +kPath('M 30 272 Q 65 254 100 272 T 170 272 T 240 272 T 310 272 T 380 272',"#ffffff",8); },
+goose:function(){ return kE(178,222,96,54,"#ffffff")+kE(176,226,50,34,"#e9ecef")
+  +kPath('M 252 206 Q 252 120 292 92',"#ffffff",44)
+  +kC(302,88,38,"#ffffff")
+  +kP('M 334 78 L 384 96 L 334 112 Z',"#fb8500")
+  +kEye(306,82,8)+kCheeks(312,106,26)
+  +kL(158,272,158,290,"#fb8500",8)+kL(204,272,204,290,"#fb8500",8)
+  +kPath('M 24 282 Q 60 266 96 282 T 168 282 T 240 282 T 312 282 T 384 282',"#ffffff",7); },
+bear:function(){ return kC(122,74,34,"#a9713f")+kC(278,74,34,"#a9713f")
+  +kC(122,74,17,"#e0aa6e")+kC(278,74,17,"#e0aa6e")
+  +kE(200,232,88,58,"#a9713f")+kE(200,240,52,40,"#e0aa6e")
+  +kC(200,138,86,"#b57e46")
+  +kE(200,168,42,32,"#e8c39a")+kE(200,152,17,12,"#263238")
+  +kPath('M 200 164 L 200 178 M 200 178 Q 184 192 168 184 M 200 178 Q 216 192 232 184',KOUT,6)
+  +kEye(162,124,9)+kEye(238,124,9)+kCheeks(200,168,64)
+  +kE(108,222,26,40,"#a9713f")
+  +kE(292,222,26,40,"#a9713f"); },
+wolf:function(){ return kE(182,204,96,58,"#8d99ae")
+  +kR(112,238,26,44,12,"#8d99ae")+kR(230,238,26,44,12,"#8d99ae")
+  +kP('M 92 188 Q 44 196 40 244 Q 76 252 104 224 Z',"#6c7a8d")
+  +kP('M 252 96 L 238 36 L 292 70 Z',"#8d99ae")+kP('M 322 92 L 336 34 L 296 68 Z',"#8d99ae")
+  +kC(292,142,58,"#a8b6c8")
+  +kP('M 316 156 L 376 178 L 320 204 Q 300 182 316 156 Z',"#e9ecef")
+  +kE(368,178,14,11,"#263238")+kEye(292,130,8)
+  +kP('M 330 196 L 340 196 L 335 212 Z',"#ffffff"); },
+rabbit:function(){ return kE(150,66,27,62,"#ffffff")
+  +kE(250,66,27,62,"#ffffff")
+  +kE(150,70,13,44,"#ffb3c6")
+  +kE(250,70,13,44,"#ffb3c6")
+  +kE(200,240,76,48,"#ffffff")+kE(118,268,38,17,"#ffffff")+kE(282,268,38,17,"#ffffff")
+  +kC(200,168,72,"#ffffff")
+  +kEye(170,160,9)+kEye(230,160,9)
+  +kP('M 189 186 L 211 186 L 200 198 Z',"#ef476f")
+  +kR(188,200,24,22,5,"#ffffff")+kL(200,200,200,222,KOUT,4)
+  +kCheeks(200,194,52)
+  +kP('M 316 282 L 340 216 L 368 226 L 340 282 Z',"#fb8500")
+  +kPath('M 342 218 Q 330 188 306 184 M 348 220 Q 352 188 374 178',"#2a9d4a",9); },
+fox:function(){ return kP('M 292 238 Q 368 226 362 140 Q 330 176 292 186 Z',"#fb8500")
+  +kP('M 362 140 Q 350 178 330 196 Q 356 196 362 140 Z',"#ffffff")
+  +kE(188,222,84,54,"#fb8500")+kR(128,252,24,36,11,"#fb8500")+kR(226,252,24,36,11,"#fb8500")
+  +kP('M 118 112 L 102 38 L 170 74 Z',"#fb8500")+kP('M 282 112 L 298 38 L 230 74 Z',"#fb8500")
+  +kP('M 126 92 L 118 58 L 150 76 Z',"#263238")+kP('M 274 92 L 282 58 L 250 76 Z',"#263238")
+  +kC(200,150,82,"#fb8500")
+  +kP('M 126 176 Q 160 238 200 238 Q 240 238 274 176 Q 236 204 200 204 Q 164 204 126 176 Z',"#ffffff")
+  +kEye(166,142,9)+kEye(234,142,9)+kE(200,196,15,11,"#263238")
+  +kCheeks(200,182,60); },
+mouse:function(){ return kPath('M 108 248 Q 40 258 34 206',"#ef7fa5",10)
+  +kE(196,222,84,56,"#b8b8c8")+kE(196,236,48,36,"#e9ecef")
+  +kC(122,92,40,"#b8b8c8")+kC(278,92,40,"#b8b8c8")
+  +kC(122,92,23,"#ffb3c6")+kC(278,92,23,"#ffb3c6")
+  +kC(200,162,74,"#c9c9d6")
+  +kEye(168,152,9)+kEye(232,152,9)+kE(200,188,14,10,"#ef476f")
+  +kPath('M 200 198 Q 188 210 174 204 M 200 198 Q 212 210 226 204',KOUT,5)
+  +kL(104,182,148,190,KOUT,4)+kL(106,204,148,200,KOUT,4)
+  +kL(296,182,252,190,KOUT,4)+kL(294,204,252,200,KOUT,4)
+  +kCheeks(200,192,54); },
+owl:function(){ return kStar(58,52,13)+kStar(344,62,15)+kC(330,150,24,"#ffe66d")
+  +kP('M 118 96 L 104 44 L 156 70 Z',"#b08968")+kP('M 282 96 L 296 44 L 244 70 Z',"#b08968")
+  +kE(200,178,88,104,"#b08968")+kE(200,216,56,62,"#e8c39a")
+  +kE(112,196,26,58,"#8a5a33")
+  +kE(288,196,26,58,"#8a5a33")
+  +kC(160,132,34,"#ffffff")+kC(240,132,34,"#ffffff")
+  +kEye(160,134,13)+kEye(240,134,13)
+  +kP('M 184 162 L 216 162 L 200 184 Z',"#ffb703")
+  +kL(168,282,168,294,"#ffb703",8)+kL(232,282,232,294,"#ffb703",8)
+  +kL(90,296,312,296,"#8a5a33",11); },
+penguin:function(){ return kE(200,182,88,108,"#263238")
+  +kE(200,208,58,78,"#ffffff")
+  +kE(108,196,24,62,"#263238")
+  +kE(292,196,24,62,"#263238")
+  +kC(168,120,17,"#ffffff")+kC(232,120,17,"#ffffff")
+  +kEye(168,122,8)+kEye(232,122,8)
+  +kP('M 182 142 L 218 142 L 200 164 Z',"#fb8500")
+  +kCheeks(200,152,56)
+  +kE(156,292,34,13,"#fb8500")+kE(244,292,34,13,"#fb8500")
+  +kC(72,70,5,"#ffffff")+kC(330,56,6,"#ffffff")+kC(306,120,5,"#ffffff"); },
+shark:function(){ return kP('M 58 176 Q 130 104 252 112 Q 330 118 366 160 Q 330 214 240 224 Q 130 232 58 176 Z',"#8d99ae")
+  +kP('M 92 176 Q 160 222 252 216 Q 180 244 104 206 Z',"#ffffff")
+  +kP('M 176 116 Q 200 62 244 52 Q 238 96 224 120 Z',"#6c7a8d")
+  +kP('M 66 176 L 22 122 L 34 176 L 22 232 Z',"#6c7a8d")
+  +kP('M 196 214 Q 214 252 252 262 Q 236 222 222 208 Z',"#6c7a8d")
+  +kEye(316,150,9)
+  +kPath('M 300 190 Q 332 202 358 178',KOUT,6)
+  +kP('M 312 196 L 322 196 L 317 212 Z',"#ffffff")+kP('M 330 192 L 340 190 L 334 206 Z',"#ffffff")
+  +kC(84,84,10,"#ffffff",' opacity=".8"')+kC(116,60,7,"#ffffff",' opacity=".8"'); },
+whale:function(){ return kPath('M 200 84 Q 186 44 150 34 M 200 84 Q 200 40 200 26 M 200 84 Q 216 44 252 34',"#4cc9f0",9)
+  +kC(146,32,10,"#4cc9f0")+kC(200,22,11,"#4cc9f0")+kC(256,32,10,"#4cc9f0")
+  +kP('M 62 196 Q 84 118 206 108 Q 316 100 348 162 Q 322 232 200 240 Q 96 244 62 196 Z',"#4361ee")
+  +kP('M 84 214 Q 180 252 300 220 Q 210 262 104 238 Z',"#aee7ff")
+  +kP('M 70 188 L 24 140 L 30 196 L 20 246 Q 52 232 76 214 Z',"#3a0ca3")
+  +kEye(292,166,9)+kPath('M 282 198 Q 312 210 336 190',KOUT,6)+kCheeks(300,192,0)
+  +kPath('M 24 272 Q 60 254 96 272 T 168 272 T 240 272 T 312 272 T 384 272',"#ffffff",8); },
+dolphin:function(){ return kP('M 52 210 Q 110 110 238 96 Q 330 88 368 140 Q 330 150 306 146 Q 330 196 262 224 Q 150 262 52 210 Z',"#4cc9f0")
+  +kP('M 96 216 Q 190 248 282 208 Q 200 258 110 234 Z',"#e0f7ff")
+  +kP('M 58 206 L 16 168 L 26 214 L 14 258 Q 44 240 66 224 Z',"#4361ee")
+  +kP('M 196 104 Q 214 66 252 58 Q 244 96 228 112 Z',"#4361ee")
+  +kP('M 196 222 Q 206 258 240 268 Q 228 230 216 216 Z',"#4361ee")
+  +kEye(316,140,9)+kPath('M 306 166 Q 336 174 358 152',KOUT,6)
+  +kC(84,84,9,"#ffffff",' opacity=".85"')+kC(118,62,6,"#ffffff",' opacity=".85"')
+  +kPath('M 24 282 Q 60 264 96 282 T 168 282 T 240 282 T 312 282 T 384 282',"#ffffff",8); },
+turtle:function(){ return kE(104,252,30,17,"#43aa8b")+kE(288,252,30,17,"#43aa8b")
+  +kP('M 74 238 Q 84 132 200 126 Q 316 132 326 238 Q 200 262 74 238 Z',"#2a9d4a")
+  +kP('M 104 232 Q 112 156 200 150 Q 288 156 296 232 Q 200 250 104 232 Z',"#57cc4a")
+  +kC(200,192,38,"#2a9d4a")+kC(136,206,24,"#2a9d4a")+kC(264,206,24,"#2a9d4a")
+  +kC(152,162,20,"#2a9d4a")+kC(248,162,20,"#2a9d4a")
+  +kC(338,196,34,"#7fd67f")+kEye(348,188,7)+kSmile(344,202,12)+kCheeks(344,208,22)
+  +kFlower(62,284,.5,"#f7a8d8"); },
+snake:function(){ return kE(200,252,128,34,"#43aa8b")
+  +kE(200,216,100,32,"#57cc4a")+kE(200,184,72,28,"#43aa8b")
+  +kPath('M 238 176 Q 262 118 300 104',"#57cc4a",42)
+  +kE(314,100,42,32,"#57cc4a")
+  +kEye(302,92,8)+kEye(330,92,8)
+  +kPath('M 352 108 L 384 108 M 384 108 L 372 96 M 384 108 L 372 120',"#e63946",6)
+  +kCheeks(314,116,30)
+  +kC(150,216,13,"#ffd60a")+kC(238,216,13,"#ffd60a")+kC(196,252,13,"#ffd60a")
+  +kFlower(62,284,.55,"#ef476f"); },
+butterfly:function(){ return kE(118,128,72,54,"#9b5de5")
+  +kE(282,128,72,54,"#9b5de5")
+  +kE(126,214,62,46,"#f15bb5")
+  +kE(274,214,62,46,"#f15bb5")
+  +kC(112,120,17,"#ffd60a")+kC(288,120,17,"#ffd60a")
+  +kC(132,216,13,"#ffffff")+kC(268,216,13,"#ffffff")
+  +kE(200,182,25,82,"#263238")+kC(200,92,30,"#263238")
+  +kEye(189,88,6)+kEye(211,88,6)+kSmile(200,98,11)
+  +kPath('M 188 68 Q 160 34 132 36 M 212 68 Q 240 34 268 36',KOUT,6)
+  +kC(130,36,9,"#ffd60a")+kC(270,36,9,"#ffd60a")
+  +kFlower(66,286,.55,"#ef476f")+kFlower(336,286,.55,"#ffd60a","#fb8500"); },
+bee:function(){ return kE(150,104,54,34,"#dff3ff")
+  +kE(256,104,54,34,"#dff3ff")
+  +kE(200,196,88,76,"#ffd60a")
+  +kP('M 152 132 Q 138 196 152 260 L 182 268 Q 168 196 182 126 Z',"#263238")
+  +kP('M 222 126 Q 236 196 222 268 L 252 260 Q 266 196 252 132 Z',"#263238")
+  +kP('M 286 176 L 336 196 L 286 220 Z',"#263238")
+  +kEye(168,176,9)+kEye(226,176,9)+kSmile(197,192,17)+kCheeks(197,198,48)
+  +kPath('M 172 128 Q 156 96 132 92 M 224 128 Q 240 96 264 92',KOUT,6)
+  +kC(130,92,9,"#263238")+kC(266,92,9,"#263238")
+  +kFlower(66,286,.6,"#f7a8d8")+kFlower(338,286,.6,"#ffffff","#ffb703"); },
+ladybug:function(){ return kL(104,240,72,272,KOUT,10)+kL(296,240,328,272,KOUT,10)
+  +kL(92,196,52,206,KOUT,10)+kL(308,196,348,206,KOUT,10)
+  +kC(200,196,98,"#e63946")
+  +kP('M 146 118 Q 200 88 254 118 Q 254 168 200 172 Q 146 168 146 118 Z',"#263238")
+  +kL(200,172,200,292,KOUT,8)
+  +kC(146,216,17,"#263238")+kC(254,216,17,"#263238")
+  +kC(168,262,14,"#263238")+kC(238,262,14,"#263238")
+  +kEye(176,136,8)+kEye(224,136,8)+kSmile(200,148,14)+kCheeks(200,154,40)
+  +kPath('M 172 104 Q 154 72 128 68 M 228 104 Q 246 72 272 68',KOUT,6)
+  +kC(126,68,9,"#263238")+kC(274,68,9,"#263238")
+  +kFlower(62,286,.55,"#ffffff","#ffb703"); },
+snail:function(){ return kP('M 66 262 Q 66 222 128 218 L 300 218 Q 344 218 344 248 Q 344 272 306 272 L 104 272 Q 66 272 66 262 Z',"#ffe66d")
+  +kC(168,168,86,"#fb8500")+kC(168,168,58,"#f4a259")+kC(168,168,32,"#ffd60a")+kC(168,168,13,"#fb8500")
+  +kPath('M 300 222 Q 306 160 330 132',"#ffe66d",40)
+  +kC(338,124,34,"#ffe66d")
+  +kL(322,96,306,58,"#ffe66d",10)+kL(352,94,362,56,"#ffe66d",10)
+  +kC(304,54,13,"#ffffff")+kC(364,52,13,"#ffffff")
+  +kEye(304,54,6)+kEye(364,52,6)+kSmile(338,132,13)+kCheeks(338,138,26)
+  +kFlower(66,286,.55,"#f7a8d8"); },
+bug:function(){ return kL(120,238,84,274,KOUT,10)+kL(200,252,200,288,KOUT,10)+kL(280,238,316,274,KOUT,10)
+  +kL(104,196,58,214,KOUT,10)+kL(296,196,342,214,KOUT,10)
+  +kE(200,206,92,66,"#43aa8b")+kE(200,220,54,40,"#b8f1cc")
+  +kC(200,124,52,"#2a9d4a")
+  +kEye(178,118,9)+kEye(222,118,9)+kSmile(200,134,16)+kCheeks(200,140,42)
+  +kPath('M 172 82 Q 148 44 118 42 M 228 82 Q 252 44 282 42',KOUT,6)
+  +kC(116,42,10,"#ffd60a")+kC(284,42,10,"#ffd60a")
+  +kE(118,150,44,24,"#dff3ff")
+  +kE(282,150,44,24,"#dff3ff")
+  +kFlower(64,286,.55,"#ef476f")+kFlower(338,286,.55,"#ffd60a","#fb8500"); },
+spider:function(){ return kPath('M 128 168 Q 64 140 44 84 M 118 206 Q 48 206 28 160 M 126 244 Q 62 264 48 292 M 272 168 Q 336 140 356 84 M 282 206 Q 352 206 372 160 M 274 244 Q 338 264 352 292',"#5a189a",13)
+  +kL(200,0,200,84,"#8d99ae",5)
+  +kE(200,222,76,60,"#5a189a")+kC(200,140,56,"#7b2cbf")
+  +kEye(178,132,10)+kEye(222,132,10)+kEye(156,112,6)+kEye(244,112,6)
+  +kSmile(200,152,18)+kCheeks(200,158,46)
+  +kStar(200,226,26,"#ffd60a"); },
+monkey:function(){ return kPath('M 282 238 Q 356 232 350 158 Q 346 112 308 112',"#8a5a33",18)
+  +kC(104,140,34,"#a9713f")+kC(296,140,34,"#a9713f")
+  +kC(104,140,18,"#e8c39a")+kC(296,140,18,"#e8c39a")
+  +kE(200,242,72,48,"#a9713f")+kE(200,250,42,32,"#e8c39a")
+  +kC(200,156,78,"#b57e46")
+  +kE(200,140,58,44,"#e8c39a")+kE(200,186,44,32,"#f2d5ae")
+  +kEye(172,140,9)+kEye(228,140,9)
+  +kC(188,182,5,"#8a5a33")+kC(212,182,5,"#8a5a33")
+  +kSmile(200,194,18)+kCheeks(200,184,58); },
+lion:function(){ return kC(200,158,104,"#fb8500")
+  +kC(116,96,34,"#ffb703")+kC(284,96,34,"#ffb703")+kC(96,168,34,"#ffb703")
+  +kC(304,168,34,"#ffb703")+kC(140,238,34,"#ffb703")+kC(260,238,34,"#ffb703")
+  +kC(200,158,78,"#ffd60a")
+  +kC(128,104,20,"#ffd60a")+kC(272,104,20,"#ffd60a")
+  +kEye(168,146,9)+kEye(232,146,9)
+  +kE(200,186,40,30,"#ffe8c2")+kP('M 184 172 L 216 172 L 200 190 Z',"#c25e7e")
+  +kPath('M 200 190 Q 186 204 170 196 M 200 190 Q 214 204 230 196',KOUT,6)
+  +kCheeks(200,186,58); },
+tiger:function(){ return kC(118,82,32,"#fb8500")+kC(282,82,32,"#fb8500")
+  +kC(118,82,16,"#ffb3c6")+kC(282,82,16,"#ffb3c6")
+  +kE(200,244,78,46,"#fb8500")+kE(200,252,46,32,"#ffffff")
+  +kC(200,160,86,"#fb8500")
+  +kL(164,86,164,114,KOUT,9)+kL(200,78,200,108,KOUT,9)+kL(236,86,236,114,KOUT,9)
+  +kL(122,140,150,148,KOUT,8)+kL(278,140,250,148,KOUT,8)
+  +kE(200,196,46,34,"#ffffff")+kEye(166,152,9)+kEye(234,152,9)
+  +kP('M 186 182 L 214 182 L 200 198 Z',"#c25e7e")
+  +kPath('M 200 198 Q 186 212 170 204 M 200 198 Q 214 212 230 204',KOUT,6)
+  +kCheeks(200,194,62); },
+giraffe:function(){ return kR(118,246,26,46,12,"#ffd60a")+kR(256,246,26,46,12,"#ffd60a")
+  +kE(200,238,104,48,"#ffd60a")+kC(140,230,18,"#c98a4b")+kC(262,246,16,"#c98a4b")
+  +kR(168,120,64,140,26,"#ffd60a")
+  +kC(188,170,17,"#c98a4b")+kC(216,214,20,"#c98a4b")
+  +kL(168,66,156,30,"#c98a4b",11)+kL(232,66,244,30,"#c98a4b",11)
+  +kC(154,28,15,"#8a5a33")+kC(246,28,15,"#8a5a33")
+  +kE(116,92,26,16,"#ffd60a")
+  +kE(284,92,26,16,"#ffd60a")
+  +kE(200,102,62,54,"#ffe66d")
+  +kEye(172,94,9)+kEye(228,94,9)
+  +kE(200,130,34,24,"#fff3b0")+kC(187,128,6,"#8a5a33")+kC(213,128,6,"#8a5a33")
+  +kSmile(200,138,14)+kCheeks(200,124,50); },
+zebra:function(){ return kE(182,198,100,62,"#ffffff")
+  +kR(112,234,26,48,12,"#ffffff")+kR(232,234,26,48,12,"#ffffff")
+  +kL(140,146,128,250,KOUT,15)+kL(184,140,176,256,KOUT,15)+kL(228,146,222,252,KOUT,15)
+  +kPath('M 88 176 Q 56 214 68 256',"#263238",16)
+  +kP('M 240 172 L 286 88 Q 298 66 324 76 L 356 94 Q 370 104 358 122 L 330 156 Q 316 170 294 164 L 266 198 Z',"#ffffff")
+  +kP('M 252 158 L 290 82 L 306 92 L 272 168 Z',"#263238")
+  +kP('M 302 72 L 296 40 L 326 58 Z',"#ffffff")
+  +kEye(318,106,8)+kE(348,132,17,13,"#ffb3c6")+kC(350,130,5,KOUT); },
+crocodile:function(){ return kP('M 84 226 Q 40 238 22 272 Q 70 276 108 252 Z',"#2a9d4a")
+  +kE(188,226,104,46,"#43aa8b")
+  +kC(140,196,17,"#2a9d4a")+kC(196,188,19,"#2a9d4a")+kC(252,196,17,"#2a9d4a")
+  +kP('M 252 196 L 374 206 Q 388 208 386 224 Q 384 242 362 244 L 258 246 Q 240 222 252 196 Z',"#57cc4a")
+  +kC(282,188,19,"#57cc4a")+kC(326,190,17,"#57cc4a")
+  +kEye(282,186,8)+kEye(326,188,8)
+  +kP('M 292 244 L 304 244 L 298 262 Z',"#ffffff")+kP('M 326 244 L 338 244 L 332 262 Z',"#ffffff")
+  +kP('M 356 242 L 366 242 L 361 256 Z',"#ffffff")
+  +kE(128,264,32,15,"#43aa8b")+kE(250,264,32,15,"#43aa8b")
+  +kPath('M 24 284 Q 60 268 96 284 T 168 284 T 240 284 T 312 284 T 384 284',"#ffffff",7); },
+hedgehog:function(){ return kP('M 84 252 Q 52 150 140 104 L 128 72 L 168 92 L 172 52 L 204 84 L 228 48 L 248 86 L 288 62 L 288 104 Q 348 150 322 252 Q 200 282 84 252 Z',"#8a5a33")
+  +kE(268,196,62,52,"#e8c39a")
+  +kEye(282,182,9)+kE(322,204,15,11,"#263238")+kSmile(296,218,15)+kCheeks(292,212,34)
+  +kE(150,266,30,15,"#e8c39a")+kE(238,266,30,15,"#e8c39a")
+  +kC(140,150,16,"#e63946")+kL(140,134,148,118,"#2a9d4a",7)
+  +kFlower(62,286,.55,"#f7a8d8"); },
+squirrel:function(){ return kP('M 258 268 Q 356 250 348 132 Q 342 52 268 44 Q 322 96 306 168 Q 296 224 244 238 Z',"#fb8500")
+  +kE(182,232,72,52,"#c98a4b")+kE(182,244,42,36,"#ffe8c2")
+  +kP('M 132 104 L 118 48 L 164 78 Z',"#c98a4b")+kP('M 232 104 L 246 48 L 200 78 Z',"#c98a4b")
+  +kC(182,148,66,"#e0aa6e")
+  +kEye(156,140,9)+kEye(208,140,9)+kE(182,168,13,10,"#c25e7e")
+  +kSmile(182,180,15)+kCheeks(182,172,48)
+  +kE(238,238,30,38,"#a9713f")+kP('M 210 216 Q 238 196 266 216 L 260 232 L 216 232 Z',"#5a3a1a")
+  +kL(238,204,246,186,"#2a9d4a",7); },
+deer:function(){ return kE(178,204,96,58,"#c98a4b")
+  +kR(110,240,25,46,12,"#c98a4b")+kR(228,240,25,46,12,"#c98a4b")
+  +kC(150,190,13,"#ffffff")+kC(206,214,11,"#ffffff")+kC(238,184,10,"#ffffff")
+  +kPath('M 286 96 Q 262 52 226 44 M 272 72 Q 246 66 234 44 M 322 96 Q 346 52 382 44 M 336 72 Q 362 66 374 44',"#8a5a33",14)
+  +kE(304,142,52,58,"#e0aa6e")
+  +kE(252,128,24,14,"#e0aa6e")
+  +kE(356,128,24,14,"#e0aa6e")
+  +kEye(284,134,8)+kEye(326,134,8)
+  +kE(304,172,28,22,"#ffe8c2")+kE(304,160,13,10,"#263238")+kCheeks(304,170,40); },
+sheep:function(){ return kR(140,238,24,46,11,"#495057")+kR(236,238,24,46,11,"#495057")
+  +kC(128,176,52,"#ffffff")+kC(200,150,62,"#ffffff")+kC(272,176,52,"#ffffff")
+  +kC(158,222,54,"#ffffff")+kC(244,222,54,"#ffffff")+kC(200,200,66,"#ffffff")
+  +kE(312,196,40,48,"#495057")
+  +kE(272,176,22,13,"#495057")
+  +kE(352,176,22,13,"#495057")
+  +kEye(298,188,7)+kEye(328,188,7)+kSmile(313,208,13)+kCheeks(313,210,30)
+  +kFlower(66,286,.55,"#f7a8d8"); },
+goat:function(){ return kE(182,208,96,58,"#ffffff")
+  +kR(112,244,25,44,12,"#ffffff")+kR(232,244,25,44,12,"#ffffff")
+  +kPath('M 88 190 Q 58 168 62 132',"#ffffff",16)
+  +kPath('M 272 92 Q 244 52 210 58 M 330 92 Q 358 52 392 58',"#c98a4b",13)
+  +kE(302,148,52,60,"#ffffff")
+  +kE(250,132,24,14,"#ffb3c6")
+  +kE(354,132,24,14,"#ffb3c6")
+  +kEye(282,140,8)+kEye(324,140,8)
+  +kE(303,178,30,24,"#ffe8c2")+kC(291,176,5,KOUT)+kC(315,176,5,KOUT)
+  +kP('M 288 202 L 318 202 L 303 246 Z',"#e9ecef")
+  +kC(303,108,16,"#ffd60a"); },
+bird:function(){ return kL(200,282,200,296,"#8a5a33",11)+kL(90,292,314,292,"#8a5a33",11)
+  +kP('M 118 206 Q 66 226 54 272 Q 104 266 132 238 Z',"#4361ee")
+  +kE(198,196,84,76,"#4cc9f0")+kE(198,226,52,46,"#e0f7ff")
+  +kE(168,196,42,58,"#4361ee")
+  +kC(272,128,52,"#4cc9f0")
+  +kPath('M 252 84 Q 262 52 292 44 M 274 82 Q 292 56 316 58',"#4361ee",9)
+  +kP('M 318 120 L 366 140 L 318 160 Z',"#ffb703")
+  +kEye(282,120,9)+kCheeks(288,150,32)
+  +kL(182,268,182,292,"#fb8500",8)+kL(222,268,222,292,"#fb8500",8)
+  +kNote(72,96,.8,"#ef476f")+kNote(336,70,.65,"#9b5de5"); },
+fish:function(){ return kP('M 92 170 L 28 108 L 40 170 L 28 234 Z',"#fb8500")
+  +kE(212,170,118,76,"#ffb703")
+  +kP('M 176 104 Q 206 62 252 58 Q 244 96 226 116 Z',"#fb8500")
+  +kP('M 196 226 Q 214 262 252 268 Q 240 232 224 218 Z',"#fb8500")
+  +kPath('M 150 108 Q 176 170 150 234',"#fb8500",13)
+  +kEye(282,150,10)+kPath('M 286 192 Q 312 202 332 182',KOUT,6)+kCheeks(296,186,0)
+  +kC(84,84,11,"#ffffff",' opacity=".85"')+kC(120,58,8,"#ffffff",' opacity=".85"')
+  +kC(330,76,9,"#ffffff",' opacity=".85"')
+  +kPath('M 30 282 Q 70 262 110 282 T 190 282 T 270 282 T 350 282',"#ffffff",8); },
+animals:function(){ return kP('M 52 140 L 40 84 L 92 112 Z',"#ffffff")
+  +kP('M 132 140 L 144 84 L 92 112 Z',"#ffffff")
+  +kC(92,176,56,"#ffffff")
+  +kEye(72,168,8)+kEye(112,168,8)+kE(92,194,20,15,"#ffb3c6")+kSmile(92,202,13)
+  +kPath('M 308 116 Q 300 88 282 80 M 312 116 Q 316 86 334 78',"#fb8500",10)
+  +kC(308,176,56,"#ffd60a")
+  +kEye(288,168,8)+kEye(328,168,8)+kP('M 292 192 L 324 192 L 308 212 Z',"#fb8500")
+  +kC(146,118,27,"#a9713f")+kC(254,118,27,"#a9713f")
+  +kC(146,118,14,"#e8c39a")+kC(254,118,14,"#e8c39a")
+  +kC(200,190,72,"#c98a4b")
+  +kEye(172,180,9)+kEye(228,180,9)
+  +kE(200,220,36,26,"#e8c39a")+kE(200,206,15,11,"#263238")+kSmile(200,224,15)
+  +kCheeks(200,212,54); },
+unicorn:function(){ return kE(182,208,98,60,"#ffffff")
+  +kR(112,244,25,44,12,"#ffffff")+kR(232,244,25,44,12,"#ffffff")
+  +kPath('M 88 188 Q 44 220 58 272',"#f15bb5",26)
+  +kP('M 242 176 L 290 92 Q 304 70 330 82 L 358 100 Q 370 112 358 128 L 330 160 Q 316 174 294 168 L 266 202 Z',"#ffffff")
+  +kP('M 306 76 L 330 14 L 344 78 Z',"#ffd60a")
+  +kPath('M 256 158 Q 238 96 272 62 Q 252 118 276 164 Z',"#f15bb5")
+  +kPath('M 240 176 Q 222 128 244 92 Q 232 140 254 182 Z',"#4cc9f0")
+  +kEye(318,112,8)+kE(348,136,16,12,"#ffd6e8")+kCheeks(330,140,0)
+  +kStar(84,66,16)+kStar(348,220,14,"#f7a8d8"); },
+parrot:function(){ return kL(90,292,314,292,"#8a5a33",11)
+  +kP('M 150 238 Q 128 286 142 300 L 196 300 Q 186 262 196 238 Z',"#4361ee")
+  +kE(200,186,76,92,"#37c978")+kE(200,222,48,58,"#b8f1cc")
+  +kE(142,196,34,66,"#e63946")
+  +kE(258,196,34,66,"#ffd60a")
+  +kC(200,102,56,"#37c978")
+  +kPath('M 178 54 Q 188 24 216 18 M 202 52 Q 222 28 246 34',"#e63946",10)
+  +kP('M 196 104 Q 252 96 252 140 Q 252 172 214 170 Q 196 140 196 104 Z',"#ffb703")
+  +kEye(176,96,9)+kCheeks(186,128,44)
+  +kL(178,274,178,292,"#8d99ae",8)+kL(224,274,224,292,"#8d99ae",8); },
+panda:function(){ return kC(118,82,36,"#263238")+kC(282,82,36,"#263238")
+  +kE(200,244,82,50,"#ffffff")+kE(200,254,48,34,"#e9ecef")
+  +kE(112,226,26,44,"#263238")
+  +kE(288,226,26,44,"#263238")
+  +kC(200,156,88,"#ffffff")
+  +kE(162,146,24,32,"#263238")
+  +kE(238,146,24,32,"#263238")
+  +kEye(164,144,8)+kEye(236,144,8)
+  +kE(200,182,15,11,"#263238")+kSmile(200,196,16)+kCheeks(200,190,60)
+  +kL(330,286,344,150,"#2a9d4a",10)
+  +kE(316,168,30,13,"#57cc4a")
+  +kE(356,196,30,13,"#57cc4a"); }
+};
+
+var KIDS_ART2 = {
+rain:function(){ return kCloud(200,96,1.55,"#8d99ae")+kCloud(200,84,1.35,"#a8b6c8")
+  +kFace(200,92,30)
+  +kPath('M 104 168 L 88 206 M 160 176 L 144 214 M 216 176 L 200 214 M 272 168 L 256 206 M 132 226 L 116 262 M 244 226 L 228 262',"#4361ee",11)
+  +kE(200,284,118,16,"#4cc9f0"); },
+umbrella:function(){ return kP('M 62 168 Q 74 58 200 52 Q 326 58 338 168 Q 306 140 272 168 Q 238 140 200 168 Q 162 140 128 168 Q 94 140 62 168 Z',"#ef476f")
+  +kP('M 200 52 Q 252 62 272 168 Q 238 140 200 168 Q 162 140 128 168 Q 148 62 200 52 Z',"#ffd60a")
+  +kL(200,52,200,34,"#263238",8)+kC(200,30,10,"#4361ee")
+  +kPath('M 200 168 L 200 252 Q 200 284 168 284 Q 142 284 144 258',"#8a5a33",13)
+  +kPath('M 66 96 L 54 128 M 334 96 L 322 128 M 104 220 L 92 250 M 300 220 L 288 250',"#4361ee",9)
+  +kE(200,292,104,13,"#4cc9f0"); },
+sun:function(){ var rays="";
+  for (var i=0;i<12;i++){ var a=i*Math.PI/6;
+    rays += kL(200+Math.cos(a)*104,158+Math.sin(a)*104,
+               200+Math.cos(a)*140,158+Math.sin(a)*140,"#ffb703",15); }
+  return rays+kC(200,158,96,"#ffd60a")+kFace(200,146,34)
+    +kCloud(70,262,.8)+kCloud(334,262,.8); },
+moon:function(){ return kStar(74,64,16)+kStar(330,54,19)+kStar(356,168,13)+kStar(56,196,12)
+  +kP('M 258 36 Q 150 58 142 156 Q 150 254 258 276 Q 186 238 182 156 Q 186 74 258 36 Z',"#ffe66d")
+  +kEye(196,138,8)+kSmile(202,160,15)+kCheeks(202,166,34)
+  +kCloud(110,268,.85,"#4a4e8a")+kCloud(300,268,.85,"#4a4e8a"); },
+star:function(){ return kStar(70,66,15)+kStar(336,60,17)+kStar(60,226,12)+kStar(346,232,13)
+  +kStar(200,160,118,"#ffd60a")+kFace(200,150,30)
+  +kCloud(104,272,.8,"#4a4e8a")+kCloud(302,272,.8,"#4a4e8a"); },
+snow:function(){ return kC(84,66,6,"#ffffff")+kC(322,54,7,"#ffffff")+kC(356,140,6,"#ffffff")+kC(52,160,6,"#ffffff")
+  +kE(200,258,74,42,"#ffffff")+kC(200,188,54,"#ffffff")+kC(200,116,40,"#ffffff")
+  +kR(160,62,80,16,7,"#263238")+kR(172,22,56,46,10,"#263238")+kR(172,56,56,12,5,"#e63946")
+  +kEye(184,110,6)+kEye(216,110,6)
+  +kP('M 200 118 L 252 130 L 200 140 Z',"#fb8500")
+  +kSmile(200,138,15)+kCheeks(200,136,34)
+  +kC(200,178,7,"#263238")+kC(200,206,7,"#263238")
+  +kPath('M 150 182 Q 104 160 84 118 M 250 182 Q 296 160 316 118',"#8a5a33",11)
+  +kR(164,150,72,20,10,"#e63946")+kR(222,164,24,58,10,"#e63946"); },
+christmas:function(){ return kStar(200,34,26)
+  +kP('M 200 44 L 272 142 L 128 142 Z',"#2a9d4a")
+  +kP('M 200 104 L 296 216 L 104 216 Z',"#238544")
+  +kP('M 200 168 L 322 282 L 78 282 Z',"#2a9d4a")
+  +kR(182,276,36,26,7,"#8a5a33")
+  +kC(176,126,13,"#e63946")+kC(228,140,13,"#ffd60a")+kC(200,182,14,"#4361ee")
+  +kC(146,214,13,"#ffd60a")+kC(256,220,13,"#e63946")+kC(176,252,13,"#f15bb5")
+  +kC(232,256,13,"#4cc9f0")
+  +kC(92,282,7,"#ffffff")+kC(330,90,7,"#ffffff")+kC(58,150,6,"#ffffff")
+  +kR(66,252,44,36,7,"#4361ee")+kL(88,252,88,288,"#ffd60a",8)
+  +kR(292,252,44,36,7,"#e63946")+kL(314,252,314,288,"#ffd60a",8); },
+santa:function(){ return kPerson(200,292,"#e63946","#c1121f","#ffffff","out")
+  +kP('M 158 128 Q 200 196 242 128 Q 252 206 200 232 Q 148 206 158 128 Z',"#ffffff")
+  +kP('M 156 118 Q 168 52 238 44 Q 282 40 286 84 Q 252 66 244 104 Q 200 88 156 118 Z',"#e63946")
+  +kR(150,104,100,24,12,"#ffffff")+kC(288,88,19,"#ffffff")
+  +kEye(182,140,7)+kEye(218,140,7)+kE(200,158,13,10,"#ef7fa5")+kCheeks(200,162,38)
+  +kR(176,214,48,20,8,"#263238")+kR(190,217,20,14,4,"#ffd60a")
+  +kR(56,240,52,46,8,"#4361ee")+kL(82,240,82,286,"#ffd60a",8)
+  +kR(296,240,52,46,8,"#2a9d4a")+kL(322,240,322,286,"#ffd60a",8); },
+cake:function(){ return kE(200,278,138,20,"#ffffff")
+  +kR(92,206,216,64,16,"#f7a8d8")+kR(118,146,164,64,16,"#ffd6a5")
+  +kR(146,94,108,56,16,"#ffffff")
+  +kPath('M 92 222 Q 122 246 152 222 Q 182 246 212 222 Q 242 246 272 222 Q 292 238 308 222',"#ffffff",13)
+  +kL(164,94,164,62,"#4361ee",11)+kL(200,94,200,54,"#e63946",11)+kL(236,94,236,62,"#2a9d4a",11)
+  +kE(164,48,11,17,"#ffb703")+kE(200,40,11,17,"#ffb703")+kE(236,48,11,17,"#ffb703")
+  +kC(140,176,12,"#e63946")+kC(200,182,12,"#4361ee")+kC(260,176,12,"#2a9d4a")
+  +kC(150,240,11,"#ffffff")+kC(200,246,11,"#ffd60a")+kC(250,240,11,"#ffffff")
+  +kFace(200,118,18); },
+flower:function(){ return kSunSmall(64,56,28)+kCloud(330,56,.8)
+  +kFlower(200,292,1.35,"#ef476f")
+  +kFlower(76,292,.7,"#ffd60a","#fb8500")+kFlower(326,292,.7,"#9b5de5","#ffd60a"); },
+autumn:function(){ return kTree(200,292,1.25,"#fb8500")
+  +kC(146,128,30,"#e63946")+kC(254,128,30,"#ffd60a")+kC(200,92,32,"#f4a259")
+  +kE(96,232,17,10,"#e63946")
+  +kE(308,214,17,10,"#ffd60a")
+  +kE(120,286,20,11,"#fb8500")
+  +kE(282,286,20,11,"#e63946")
+  +kE(200,292,17,10,"#ffd60a"); },
+tree:function(){ return kSunSmall(62,54,27)+kCloud(332,54,.8)
+  +kTree(200,292,1.3)
+  +kC(158,132,13,"#e63946")+kC(238,118,13,"#e63946")+kC(200,168,13,"#e63946")
+  +kC(126,178,12,"#e63946")+kC(276,176,12,"#e63946")
+  +kFlower(72,292,.6,"#f7a8d8")+kFlower(330,292,.6,"#ffd60a","#fb8500"); },
+apple:function(){ return kPath('M 200 108 Q 196 66 224 44',"#8a5a33",11)
+  +kE(262,62,44,24,"#57cc4a")
+  +kP('M 200 122 Q 142 82 104 128 Q 66 176 96 240 Q 124 296 176 282 Q 192 276 200 276 Q 208 276 224 282 Q 276 296 304 240 Q 334 176 296 128 Q 258 82 200 122 Z',"#e63946")
+  +kE(140,168,20,38,"#ffffff",' opacity=".45"')
+  +kFace(200,196,30); },
+banana:function(){ return kP('M 104 62 Q 96 196 196 252 Q 282 296 348 240 Q 268 252 196 214 Q 124 174 128 66 Z',"#ffd60a")
+  +kP('M 138 78 Q 140 176 214 224 Q 272 258 326 238 Q 258 240 196 200 Q 140 162 150 84 Z',"#ffe66d")
+  +kR(96,40,30,34,10,"#8a5a33")
+  +kEye(196,196,8)+kEye(242,214,8)+kSmile(220,222,15)+kCheeks(220,222,42); },
+strawberry:function(){ return kP('M 200 292 Q 104 218 96 148 Q 92 92 152 84 L 248 84 Q 308 92 304 148 Q 296 218 200 292 Z',"#e63946")
+  +kP('M 200 96 L 142 52 L 178 92 L 200 40 L 222 92 L 258 52 Z',"#2a9d4a")
+  +kC(146,150,8,"#ffe66d")+kC(254,150,8,"#ffe66d")+kC(200,196,8,"#ffe66d")
+  +kC(152,216,8,"#ffe66d")+kC(248,216,8,"#ffe66d")+kC(200,250,8,"#ffe66d")
+  +kFace(200,158,30); },
+vegetables:function(){ return kP('M 128 292 L 168 150 L 216 162 L 176 292 Z',"#fb8500")
+  +kPath('M 186 156 Q 176 104 138 88 M 196 158 Q 204 104 244 90 M 190 156 Q 190 106 196 76',"#2a9d4a",11)
+  +kC(292,222,56,"#e63946")+kP('M 292 172 L 262 138 L 288 160 L 300 128 L 312 160 L 338 138 Z',"#2a9d4a")
+  +kFace(292,218,20)
+  +kE(96,238,42,52,"#57cc4a")+kPath('M 96 192 Q 84 238 96 282 M 76 206 Q 96 226 118 206',"#2a9d4a",7)
+  +kFace(160,232,18); },
+fruit:function(){ return kP('M 76 208 L 324 208 Q 312 282 236 292 L 164 292 Q 88 282 76 208 Z',"#4361ee")
+  +kR(66,192,268,28,14,"#3a0ca3")
+  +kC(138,164,48,"#e63946")+kPath('M 138 122 Q 136 96 156 84',"#8a5a33",8)
+  +kE(172,92,26,14,"#57cc4a")
+  +kC(232,150,44,"#fb8500")+kE(232,108,24,13,"#57cc4a")
+  +kC(292,176,34,"#ffd60a")
+  +kFace(138,162,18)+kFace(232,150,17); },
+milk:function(){ return kR(158,96,84,188,24,"#ffffff")
+  +kP('M 158 128 Q 158 96 184 82 L 216 82 Q 242 96 242 128 Z',"#ffffff")
+  +kR(176,44,48,42,10,"#4361ee")
+  +kR(158,164,84,72,12,"#4cc9f0")
+  +kP('M 200 176 Q 226 206 226 224 Q 226 244 200 244 Q 174 244 174 224 Q 174 206 200 176 Z',"#ffffff")
+  +kFace(200,130,20); },
+icecream:function(){ return kP('M 146 168 L 254 168 L 200 296 Z',"#f4a259")
+  +kPath('M 162 196 L 238 196 M 176 232 L 224 232 M 186 168 L 214 268 M 224 168 L 196 268',"#c98a4b",6)
+  +kC(152,138,46,"#f7a8d8")+kC(248,138,46,"#b8f1cc")+kC(200,96,54,"#ffffff")
+  +kC(200,44,17,"#e63946")+kPath('M 200 30 Q 214 12 232 14',"#2a9d4a",6)
+  +kFace(200,100,20)
+  +kC(150,132,7,"#4361ee")+kC(252,146,7,"#e63946")+kC(238,86,7,"#ffd60a"); },
+chocolate:function(){ return kR(104,66,192,196,22,"#7f4f24")
+  +kR(126,88,64,52,12,"#9c6644")+kR(210,88,64,52,12,"#9c6644")
+  +kR(126,156,64,52,12,"#9c6644")+kR(210,156,64,52,12,"#9c6644")
+  +kP('M 104 262 L 296 262 L 296 292 L 104 292 Z',"#e63946")
+  +kFace(200,114,20)
+  +kP('M 296 66 L 348 40 L 348 116 L 296 140 Z',"#9c6644"); },
+pancake:function(){ return kE(200,276,132,22,"#ffffff")
+  +kE(200,248,112,34,"#f4a259")+kE(200,216,104,32,"#e8a15c")
+  +kE(200,186,96,30,"#f4a259")+kE(200,158,86,28,"#e8a15c")
+  +kP('M 128 150 Q 200 118 272 150 Q 258 178 232 164 Q 214 190 192 166 Q 164 188 148 162 Q 132 172 128 150 Z',"#7f4f24")
+  +kR(176,112,48,30,9,"#ffe66d")
+  +kC(146,128,13,"#e63946")+kC(256,128,13,"#4361ee")
+  +kFace(200,196,22); },
+pizza:function(){ return kC(200,162,126,"#f4a259")+kC(200,162,108,"#ffd60a")
+  +kC(146,112,24,"#e63946")+kC(252,104,24,"#e63946")+kC(200,190,24,"#e63946")
+  +kC(132,206,22,"#e63946")+kC(272,196,22,"#e63946")
+  +kE(196,132,20,12,"#2a9d4a")
+  +kE(160,238,20,12,"#2a9d4a")
+  +kE(286,150,20,12,"#2a9d4a")
+  +kFace(200,158,24); },
+egg:function(){ return kP('M 200 292 Q 108 292 102 198 Q 98 104 200 34 Q 302 104 298 198 Q 292 292 200 292 Z',"#ffffff")
+  +kPath('M 106 168 Q 140 140 172 168 Q 204 196 236 168 Q 268 140 296 168',"#ef476f",13)
+  +kPath('M 112 228 Q 146 202 178 228 Q 210 254 242 228 Q 268 208 290 228',"#4361ee",13)
+  +kC(200,116,15,"#ffd60a")+kC(146,118,11,"#57cc4a")+kC(254,118,11,"#57cc4a")
+  +kFace(200,196,26)
+  +kE(150,52,17,42,"#ffffff")
+  +kE(250,52,17,42,"#ffffff")
+  +kE(150,56,8,28,"#ffb3c6")
+  +kE(250,56,8,28,"#ffb3c6"); },
+school:function(){ return kSunSmall(60,54,26)+kCloud(336,54,.78)
+  +kR(92,128,216,154,14,"#ffd6a5")
+  +kP('M 72 136 L 200 56 L 328 136 Z',"#e63946")
+  +kL(200,56,200,18,"#8a5a33",7)+kP('M 200 18 L 246 30 L 200 44 Z',"#4361ee")
+  +kC(200,112,26,"#ffffff")+kL(200,112,200,94,KOUT,6)+kL(200,112,214,120,KOUT,6)
+  +kR(118,158,44,44,9,"#aee7ff")+kR(238,158,44,44,9,"#aee7ff")
+  +kR(176,206,48,76,10,"#8a5a33")+kC(214,246,6,"#ffd60a")
+  +kTree(58,292,.72)+kTree(344,292,.72); },
+family:function(){ return kHeart(200,58,1)
+  +kPerson(118,292,"#4361ee","#263238","#5a3a1a","out")
+  +kPerson(282,292,"#ef476f","#9b5de5","#263238","out")
+  +kPerson(200,292,"#ffd60a","#06d6a0","#8a5a33","up"); },
+dance:function(){ return kNote(66,110,1,"#ef476f")+kNote(338,96,.9,"#4361ee")+kNote(322,220,.75,"#06d6a0")
+  +kPerson(200,292,"#9b5de5","#ef476f","#263238","up")
+  +kPath('M 96 262 Q 200 292 304 262',"#ffd60a",10); },
+drum:function(){ return kL(118,44,176,128,"#c98a4b",13)+kC(112,40,17,"#e63946")
+  +kL(282,44,224,128,"#c98a4b",13)+kC(288,40,17,"#4361ee")
+  +kP('M 96 138 L 304 138 L 292 262 Q 200 288 108 262 Z',"#e63946")
+  +kE(200,138,104,30,"#ffffff")
+  +kPath('M 104 196 L 150 232 L 196 196 L 242 232 L 296 196',"#ffd60a",11)
+  +kFace(200,138,24)
+  +kNote(62,150,.75,"#4361ee")+kNote(344,150,.75,"#06d6a0"); },
+guitar:function(){ return kP('M 252 44 L 322 22 L 344 58 L 282 96 Z',"#8a5a33")
+  +kL(282,84,196,170,"#5a3a1a",30)
+  +kC(158,214,72,"#f4a259")+kC(206,164,52,"#e8a15c")
+  +kC(182,190,30,"#5a3a1a")
+  +kPath('M 300 44 L 196 176 M 314 58 L 208 186',"#e9ecef",4)
+  +kNote(76,96,.9,"#ef476f")+kNote(330,196,.8,"#4361ee")
+  +kFace(150,238,18); },
+piano:function(){ return kP('M 62 120 Q 200 74 338 104 L 338 196 L 62 196 Z',"#263238")
+  +kP('M 84 112 L 316 92 L 356 30 L 356 104 L 338 104 Q 200 74 84 112 Z',"#495057")
+  +kL(316,96,330,196,"#263238",10)
+  +kR(76,196,248,44,8,"#ffffff")
+  +kL(108,196,108,240,KOUT,5)+kL(140,196,140,240,KOUT,5)+kL(172,196,172,240,KOUT,5)
+  +kL(204,196,204,240,KOUT,5)+kL(236,196,236,240,KOUT,5)+kL(268,196,268,240,KOUT,5)
+  +kR(118,196,20,28,4,"#263238")+kR(182,196,20,28,4,"#263238")+kR(246,196,20,28,4,"#263238")
+  +kR(92,240,22,52,8,"#263238")+kR(286,240,22,52,8,"#263238")
+  +kNote(76,66,.8,"#ef476f")+kNote(338,196,.7,"#4361ee"); },
+violin:function(){ return kP('M 262 52 L 330 28 L 348 62 L 288 96 Z',"#5a3a1a")
+  +kL(288,84,210,158,"#3a2410",26)
+  +kC(150,222,66,"#a9713f")+kC(206,172,48,"#8a5a33")
+  +kPath('M 128 196 Q 142 222 128 248 M 226 148 Q 240 172 226 196',"#5a3a1a",8)
+  +kPath('M 312 44 L 182 196 M 326 58 L 196 206',"#e9ecef",4)
+  +kL(84,282,282,92,"#c98a4b",9)
+  +kNote(72,92,.9,"#ef476f")+kNote(336,210,.8,"#4361ee"); },
+trumpet:function(){ return kP('M 238 104 L 356 58 L 356 214 L 238 168 Z',"#ffd60a")
+  +kE(356,136,20,78,"#ffb703")
+  +kR(72,118,176,36,17,"#ffd60a")
+  +kR(118,84,24,62,10,"#ffb703")+kR(158,84,24,62,10,"#ffb703")+kR(198,84,24,62,10,"#ffb703")
+  +kC(130,78,15,"#e63946")+kC(170,78,15,"#4361ee")+kC(210,78,15,"#2a9d4a")
+  +kPath('M 96 154 Q 96 216 164 216 L 238 216',"#ffb703",22)
+  +kR(44,116,34,40,10,"#c98a4b")
+  +kNote(76,70,.8,"#ef476f")+kNote(330,262,.75,"#4361ee"); },
+record:function(){ return kR(62,196,276,84,20,"#a9713f")
+  +kC(176,238,34,"#263238")+kC(176,238,13,"#e63946")
+  +kC(286,238,17,"#ffd60a")
+  +kC(200,128,92,"#263238")+kC(200,128,58,"#495057")+kC(200,128,30,"#e63946")
+  +kC(200,128,8,"#ffffff")
+  +kPath('M 292 196 L 252 116',"#8d99ae",11)+kC(292,200,16,"#ffd60a")
+  +kNote(66,72,.85,"#ef476f")+kNote(340,66,.75,"#4361ee"); },
+music:function(){ return kNote(128,196,1.7,"#ef476f")
+  +kNote(262,150,1.35,"#4361ee")+kNote(330,238,1,"#06d6a0")
+  +kNote(70,96,.85,"#ffb703")+kStar(322,62,17)
+  +kPerson(200,292,"#4361ee","#263238","#5a3a1a","up"); },
+ball:function(){ return kC(200,166,112,"#ffffff")
+  +kP('M 200 54 Q 262 110 254 224 Q 226 268 200 278 Q 174 268 146 224 Q 138 110 200 54 Z',"#ef476f")
+  +kP('M 92 122 Q 150 150 146 224 Q 112 204 92 166 Z',"#4361ee")
+  +kP('M 308 122 Q 250 150 254 224 Q 288 204 308 166 Z',"#ffd60a")
+  +kFace(200,160,28)
+  +kE(200,292,104,15,"#000000",' opacity=".14" stroke="none"'); },
+carousel:function(){ return kP('M 200 30 L 330 118 L 70 118 Z',"#ef476f")
+  +kP('M 200 30 L 258 118 L 142 118 Z',"#ffd60a")
+  +kC(200,30,15,"#4361ee")
+  +kL(104,118,104,262,"#8d99ae",9)+kL(200,118,200,262,"#8d99ae",9)+kL(296,118,296,262,"#8d99ae",9)
+  +kE(200,196,58,34,"#ffffff")
+  +kP('M 238 182 L 268 128 Q 278 112 296 122 L 310 132 Q 318 140 308 150 L 288 168 Q 278 178 262 174 L 248 196 Z',"#ffffff")
+  +kP('M 246 172 Q 236 132 256 112 Q 248 148 262 176 Z',"#f15bb5")
+  +kEye(292,134,6)+kR(178,172,48,30,10,"#4361ee")
+  +kL(168,224,164,254,"#ffffff",15)+kL(232,224,238,254,"#ffffff",15)
+  +kR(62,262,276,24,12,"#9b5de5")
+  +kC(104,118,11,"#ffd60a")+kC(200,118,11,"#ffd60a")+kC(296,118,11,"#ffd60a"); },
+slide:function(){ return kSunSmall(62,54,27)+kCloud(334,56,.8)
+  +kL(118,96,118,282,"#4361ee",13)+kL(176,96,176,282,"#4361ee",13)
+  +kL(118,140,176,140,"#4361ee",10)+kL(118,186,176,186,"#4361ee",10)+kL(118,232,176,232,"#4361ee",10)
+  +kR(96,76,104,26,13,"#e63946")
+  +kP('M 176 102 Q 268 150 330 238 Q 344 258 322 266 L 286 266 Q 238 196 176 150 Z',"#06d6a0")
+  +kPerson(252,196,"#ffd60a","#ef476f","#263238","up")
+  +kFlower(66,292,.6,"#f7a8d8")+kFlower(342,292,.6,"#ffd60a","#fb8500"); },
+castle:function(){ return kR(72,118,62,164,10,"#b8b8c8")+kR(266,118,62,164,10,"#b8b8c8")
+  +kR(128,158,144,124,10,"#c9c9d6")
+  +kP('M 58 124 L 103 58 L 148 124 Z',"#4361ee")
+  +kP('M 252 124 L 297 58 L 342 124 Z',"#4361ee")
+  +kP('M 128 164 L 200 96 L 272 164 Z',"#e63946")
+  +kL(200,96,200,52,"#8a5a33",7)+kP('M 200 52 L 244 64 L 200 78 Z',"#ffd60a")
+  +kR(176,212,48,70,22,"#8a5a33")+kC(214,248,6,"#ffd60a")
+  +kR(92,156,24,36,11,"#aee7ff")+kR(284,156,24,36,11,"#aee7ff")
+  +kR(186,168,28,36,13,"#aee7ff")
+  +kTree(48,292,.66)+kTree(356,292,.66); },
+princess:function(){ return kP('M 200 150 L 282 292 L 118 292 Z',"#f7a8d8")
+  +kP('M 200 150 L 244 292 L 156 292 Z',"#f15bb5")
+  +kL(168,178,116,222,"#ffd9b3",15)+kL(232,178,282,132,"#ffd9b3",15)
+  +kL(282,132,316,92,"#ffd60a",8)+kStar(322,84,19)
+  +kR(164,140,72,52,18,"#ef476f")
+  +kC(200,104,40,"#ffd9b3")
+  +kP('M 160 104 Q 156 44 200 40 Q 244 44 240 104 L 252 168 Q 232 150 228 104 L 172 104 Q 168 150 148 168 Z',"#ffd60a")
+  +kP('M 168 62 L 178 30 L 196 54 L 206 26 L 220 54 L 234 32 L 236 66 Z',"#ffd60a")
+  +kFace(200,108,15)+kHeart(200,222,.62,"#ffffff"); },
+witch:function(){ return kStar(66,62,14)+kStar(338,70,16)+kC(330,170,24,"#ffe66d")
+  +kL(84,282,300,150,"#c98a4b",13)
+  +kP('M 70 292 L 118 238 L 146 266 L 104 300 Z',"#e9c46a")
+  +kPerson(200,292,"#5a189a","#263238","#263238","out","#b8f1cc")
+  +kP('M 148 96 Q 200 74 252 96 L 290 112 Q 200 134 110 112 Z',"#263238")
+  +kP('M 162 92 Q 176 18 240 6 Q 222 48 240 88 Q 200 76 162 92 Z',"#5a189a")
+  +kR(158,76,84,20,9,"#ffd60a"); },
+pirate:function(){ return kPerson(200,292,"#e63946","#263238","#5a3a1a","out")
+  +kP('M 158 132 Q 200 188 242 132 Q 248 204 200 224 Q 152 204 158 132 Z',"#5a3a1a")
+  +kP('M 128 108 Q 200 52 272 108 Q 286 84 262 66 Q 200 34 138 66 Q 114 84 128 108 Z',"#263238")
+  +kC(200,82,17,"#ffffff")+kEye(193,80,4)+kEye(207,80,4)
+  +kC(176,140,19,"#263238")+kL(158,124,242,112,"#263238",7)
+  +kEye(224,140,7)+kE(200,162,12,9,"#ef7fa5")
+  +kPath('M 292 196 Q 330 196 330 232 Q 330 260 302 258',"#8d99ae",11)
+  +kPath('M 24 284 Q 60 266 96 284 T 168 284 T 240 284 T 312 284 T 384 284',"#ffffff",8); },
+treasure:function(){ return kR(84,150,232,122,18,"#a9713f")
+  +kP('M 84 158 Q 96 84 200 80 Q 304 84 316 158 Z',"#8a5a33")
+  +kR(84,150,232,26,10,"#5a3a1a")
+  +kR(178,140,44,58,10,"#ffd60a")+kC(200,164,11,"#8a5a33")+kR(194,164,12,20,5,"#8a5a33")
+  +kC(128,96,17,"#ffd60a")+kC(176,78,19,"#ffe66d")+kC(228,80,17,"#ffd60a")+kC(272,98,15,"#ffe66d")
+  +kStar(200,52,18)+kC(104,262,15,"#ffd60a")+kC(300,262,15,"#ffd60a")
+  +kC(146,278,12,"#ffe66d")+kC(258,278,12,"#ffe66d"); },
+firefighter:function(){ return kPerson(200,292,"#e63946","#263238","#5a3a1a","out")
+  +kP('M 146 122 Q 152 62 200 58 Q 248 62 254 122 L 282 134 Q 200 156 118 134 Z',"#ffd60a")
+  +kR(186,52,28,44,10,"#e63946")+kStar(200,112,15,"#e63946")
+  +kR(160,196,80,18,8,"#ffd60a")
+  +kPath('M 262 220 Q 322 200 344 148',"#4cc9f0",15)
+  +kL(238,232,276,206,"#8d99ae",15)
+  +kP('M 330 92 Q 356 130 344 162 Q 322 132 330 92 Z',"#fb8500")
+  +kP('M 356 116 Q 374 146 362 172 Q 344 146 356 116 Z',"#e63946"); },
+police:function(){ return kPerson(200,292,"#4361ee","#263238","#263238","out")
+  +kP('M 158 112 Q 164 62 200 58 Q 236 62 242 112 Z',"#263238")
+  +kR(148,104,104,20,10,"#263238")+kStar(200,86,15,"#ffd60a")
+  +kStar(232,196,17,"#ffd60a")
+  +kR(164,232,72,16,8,"#263238")
+  +kR(104,196,44,64,10,"#263238")+kC(126,214,11,"#e63946")
+  +kC(126,240,11,"#ffd60a")+kC(126,266,11,"#2dc653"); },
+doctor:function(){ return kPerson(200,292,"#ffffff","#4cc9f0","#5a3a1a","out")
+  +kR(156,66,88,34,16,"#ffffff")+kR(192,72,16,22,4,"#e63946")+kR(185,79,30,9,4,"#e63946")
+  +kPath('M 168 168 Q 164 226 200 232 Q 236 226 232 168',"#263238",8)
+  +kC(200,240,17,"#8d99ae")+kC(200,240,8,"#e63946")
+  +kR(218,188,16,40,5,"#e63946")+kR(206,200,40,16,5,"#e63946"); },
+chef:function(){ return kPerson(200,292,"#ffffff","#263238","#5a3a1a","out")
+  +kC(162,84,30,"#ffffff")+kC(200,66,36,"#ffffff")+kC(238,84,30,"#ffffff")
+  +kR(158,92,84,30,12,"#ffffff")
+  +kPath('M 164 158 Q 186 142 200 158 Q 214 142 236 158 Q 222 178 200 170 Q 178 178 164 158 Z',"#5a3a1a")
+  +kL(276,196,322,150,"#c98a4b",11)+kE(330,140,20,27,"#e9ecef")
+  +kP('M 200 196 L 176 178 L 176 214 Z',"#e63946")+kP('M 200 196 L 224 178 L 224 214 Z',"#e63946")
+  +kC(200,196,9,"#c1121f"); },
+clown:function(){ return kPerson(200,292,"#ffd60a","#4361ee","#e63946","up")
+  +kC(152,96,28,"#e63946")+kC(248,96,28,"#4361ee")+kC(200,66,30,"#06d6a0")
+  +kC(200,140,15,"#e63946")
+  +kP('M 200 200 L 166 180 L 166 222 Z',"#ef476f")+kP('M 200 200 L 234 180 L 234 222 Z',"#ef476f")
+  +kC(200,200,11,"#9b5de5")
+  +kC(176,238,11,"#e63946")+kC(224,238,11,"#4361ee")
+  +kStar(74,120,17)+kStar(330,120,17,"#f15bb5"); },
+magician:function(){ return kStar(70,70,16)+kStar(334,66,18)+kStar(62,210,13)+kStar(344,216,14,"#f15bb5")
+  +kPerson(200,292,"#5a189a","#263238","#263238","out")
+  +kR(138,94,124,24,12,"#263238")
+  +kR(158,16,84,84,12,"#263238")+kR(158,72,84,24,8,"#e63946")
+  +kE(176,26,15,30,"#ffffff")
+  +kE(224,26,15,30,"#ffffff")
+  +kE(176,30,7,19,"#ffb3c6")
+  +kE(224,30,7,19,"#ffb3c6")
+  +kL(282,206,330,140,"#263238",10)+kStar(336,130,20); },
+robot:function(){ return kL(200,66,200,30,"#8d99ae",9)+kC(200,24,15,"#e63946")
+  +kR(118,66,164,118,26,"#b8c4d4")
+  +kR(96,104,24,52,11,"#8d99ae")+kR(280,104,24,52,11,"#8d99ae")
+  +kC(164,120,17,"#4cc9f0")+kC(236,120,17,"#4cc9f0")
+  +kEye(164,120,7)+kEye(236,120,7)
+  +kR(164,152,72,18,9,"#263238")
+  +kL(182,152,182,170,"#ffffff",5)+kL(200,152,200,170,"#ffffff",5)+kL(218,152,218,170,"#ffffff",5)
+  +kR(140,196,120,74,18,"#8d99ae")
+  +kC(172,224,13,"#e63946")+kC(200,224,13,"#ffd60a")+kC(228,224,13,"#2a9d4a")
+  +kL(140,216,96,258,"#8d99ae",19)+kL(260,216,304,258,"#8d99ae",19)
+  +kR(156,270,34,24,9,"#495057")+kR(210,270,34,24,9,"#495057"); },
+dinosaur:function(){ return kP('M 92 244 Q 40 252 24 282 Q 84 286 122 262 Z',"#2a9d4a")
+  +kE(188,214,102,62,"#43aa8b")+kE(196,234,62,40,"#b8f1cc")
+  +kR(122,248,30,44,13,"#43aa8b")+kR(228,248,30,44,13,"#43aa8b")
+  +kPath('M 252 196 Q 262 110 306 88',"#43aa8b",52)
+  +kE(326,84,44,34,"#43aa8b")
+  +kEye(330,76,8)+kSmile(336,96,14)+kCheeks(332,98,26)
+  +kP('M 120 168 L 142 128 L 164 164 Z',"#ffd60a")
+  +kP('M 172 156 L 196 112 L 220 152 Z',"#ffd60a")
+  +kP('M 224 162 L 248 122 L 268 160 Z',"#ffd60a")
+  +kC(150,206,14,"#2a9d4a")+kC(216,196,12,"#2a9d4a")
+  +kTree(62,292,.62); },
+rainbow:function(){ return kPath('M 62 252 A 138 138 0 0 1 338 252',"#e63946",30)
+  +kPath('M 92 252 A 108 108 0 0 1 308 252',"#fb8500",28)
+  +kPath('M 122 252 A 78 78 0 0 1 278 252',"#ffd60a",27)
+  +kPath('M 152 252 A 48 48 0 0 1 248 252',"#2a9d4a",26)
+  +kCloud(72,258,1)+kCloud(328,258,1)
+  +kSunSmall(200,238,30)
+  +kFlower(120,292,.55,"#f7a8d8")+kFlower(284,292,.55,"#ffd60a","#fb8500"); },
+numbers:function(){ return kT(104,168,"1",118,"#e63946")
+  +kT(200,196,"2",132,"#4361ee")+kT(300,168,"3",118,"#2a9d4a")
+  +kStar(70,66,17)+kStar(336,62,17,"#f15bb5")
+  +kC(200,258,30,"#ffd60a")+kFace(200,254,13); },
+letters:function(){ return kT(102,176,"A",122,"#e63946")
+  +kT(202,204,"B",132,"#4361ee")+kT(302,176,"C",122,"#2a9d4a")
+  +kStar(70,66,17)+kStar(336,62,17,"#f15bb5")
+  +kR(120,238,160,34,15,"#ffd60a")+kFace(200,252,15); },
+teeth:function(){ return kP('M 128 92 Q 200 58 272 92 Q 316 118 300 188 Q 288 238 268 284 Q 250 300 236 272 Q 222 238 200 238 Q 178 238 164 272 Q 150 300 132 284 Q 112 238 100 188 Q 84 118 128 92 Z',"#ffffff")
+  +kFace(200,158,30)
+  +kL(292,262,344,142,"#4361ee",17)
+  +kR(322,86,44,64,15,"#4cc9f0")
+  +kL(334,96,334,140,"#ffffff",7)+kL(348,96,348,140,"#ffffff",7)
+  +kC(92,92,13,"#ffffff")+kC(64,140,9,"#ffffff")+kC(330,262,11,"#ffffff"); },
+bath:function(){ return kC(104,96,17,"#ffffff")+kC(150,66,13,"#ffffff")
+  +kC(268,72,15,"#ffffff")+kC(318,112,11,"#ffffff")
+  +kE(200,168,54,38,"#ffd60a")+kC(248,132,32,"#ffd60a")
+  +kE(278,142,24,13,"#fb8500")+kEye(252,126,7)+kCheeks(254,146,24)
+  +kP('M 62 196 L 338 196 Q 330 282 252 292 L 148 292 Q 70 282 62 196 Z',"#4cc9f0")
+  +kR(52,182,296,30,15,"#ffffff")
+  +kC(122,188,21,"#ffffff")+kC(186,180,25,"#ffffff")+kC(292,186,20,"#ffffff")
+  +kL(104,292,92,304,"#8d99ae",9)+kL(296,292,308,304,"#8d99ae",9); },
+sleep:function(){ return kStar(66,58,14)+kStar(338,52,16)+kStar(356,140,11)
+  +kP('M 316 34 Q 258 48 254 98 Q 258 148 316 162 Q 276 140 274 98 Q 276 56 316 34 Z',"#ffe66d")
+  +kR(56,216,288,54,18,"#8a5a33")
+  +kR(56,178,72,58,16,"#8a5a33")
+  +kR(72,188,104,40,18,"#ffffff")
+  +kC(128,196,30,"#ffd9b3")
+  +kPath('M 108 192 Q 118 200 128 192 M 140 192 Q 150 200 160 192',KOUT,5)
+  +kSmile(134,208,11)+kCheeks(134,208,30)
+  +kP('M 158 206 L 344 206 L 344 252 Q 252 272 158 252 Z',"#4361ee")
+  +kStar(226,230,15)+kStar(292,224,12,"#f7a8d8")
+  +kT(238,150,"Z",44,"#aee7ff")+kT(282,116,"Z",34,"#aee7ff")+kT(314,90,"Z",26,"#aee7ff"); },
+hands:function(){ return kPath('M 52 84 Q 82 54 116 76 M 284 76 Q 318 54 348 84',"#ffb703",10)
+  +'<g transform="translate(-72,14)">'
+  +kP('M 116 292 L 116 168 Q 116 146 136 148 L 136 108 Q 136 88 156 90 L 156 142 L 166 96 Q 170 76 190 82 L 192 150 L 206 104 Q 212 86 228 96 L 222 164 Q 248 140 262 158 Q 272 172 248 196 L 220 224 Q 206 292 164 292 Z',"#ffd9b3")
+  +'</g><g transform="translate(472,14) scale(-1,1)">'
+  +kP('M 116 292 L 116 168 Q 116 146 136 148 L 136 108 Q 136 88 156 90 L 156 142 L 166 96 Q 170 76 190 82 L 192 150 L 206 104 Q 212 86 228 96 L 222 164 Q 248 140 262 158 Q 272 172 248 196 L 220 224 Q 206 292 164 292 Z',"#f2c79b")
+  +'</g>'+kHeart(200,62,.72); },
+feet:function(){ return kPath('M 66 96 Q 96 70 128 90 M 272 90 Q 304 70 334 96',"#ffb703",10)
+  +kR(112,52,62,150,26,"#4361ee")+kR(226,52,62,150,26,"#e63946")
+  +kP('M 104 196 L 186 196 Q 224 196 224 232 Q 224 262 186 262 L 104 262 Q 82 262 82 230 Q 82 196 104 196 Z',"#4361ee")
+  +kP('M 218 196 L 300 196 Q 338 196 338 232 Q 338 262 300 262 L 218 262 Q 196 262 196 230 Q 196 196 218 196 Z',"#e63946")
+  +kR(82,246,142,22,11,"#ffffff")+kR(196,246,142,22,11,"#ffffff")
+  +kL(126,214,162,214,"#ffffff",8)+kL(240,214,276,214,"#ffffff",8)
+  +kStar(200,116,20); },
+body:function(){ return kPerson(200,292,"#06d6a0","#4361ee","#5a3a1a","out")
+  +kC(200,140,52,"#ffd9b3")
+  +kP('M 148 132 A 52 52 0 0 1 252 132 L 252 116 A 52 44 0 0 0 148 116 Z',"#5a3a1a")
+  +kEye(176,142,10)+kEye(224,142,10)
+  +kE(200,164,12,9,"#f2c79b")+kSmile(200,176,17)+kCheeks(200,170,44)
+  +kHeart(200,232,.58,"#e63946")
+  +kStar(76,110,16)+kStar(328,110,16,"#f15bb5"); },
+heart:function(){ return kHeart(200,176,2.15)
+  +kFace(200,150,34)
+  +kHeart(72,84,.62,"#f15bb5")+kHeart(332,84,.62,"#f15bb5")
+  +kHeart(84,238,.5,"#ffb3c6")+kHeart(320,238,.5,"#ffb3c6"); },
+smile:function(){ return kC(200,162,104,"#ffd60a")
+  +kEye(160,136,11)+kEye(240,136,11)
+  +kPath('M 138 182 Q 200 248 262 182',KOUT,11)
+  +kCheeks(200,190,66)
+  +kStar(70,70,16)+kStar(334,70,16,"#f15bb5")
+  +kHeart(76,244,.55)+kHeart(328,244,.55); },
+cloud:function(){ return kSunSmall(66,60,28)
+  +kCloud(200,168,2.15)+kFace(200,162,36)
+  +kCloud(84,262,.85)+kCloud(322,262,.85); },
+wind:function(){ return kCloud(112,96,1.05)+kFace(112,92,22)
+  +kPath('M 60 188 Q 180 158 286 188 Q 344 204 330 238 Q 318 264 282 250',"#4cc9f0",15)
+  +kPath('M 44 248 Q 150 224 250 248',"#4361ee",13)
+  +kPath('M 150 138 Q 250 116 330 140 Q 368 152 356 180',"#aee7ff",13)
+  +kE(318,262,20,11,"#57cc4a")
+  +kE(96,282,20,11,"#ffd60a"); },
+sea:function(){ return kSunSmall(64,56,29)+kCloud(330,56,.8)
+  +kP('M 0 196 Q 50 168 100 196 T 200 196 T 300 196 T 400 196 L 400 300 L 0 300 Z',"#4361ee",' stroke="none"')
+  +kPath('M 16 222 Q 56 202 96 222 T 176 222 T 256 222 T 336 222',"#ffffff",9)
+  +kPath('M 44 262 Q 84 242 124 262 T 204 262 T 284 262 T 364 262',"#aee7ff",9)
+  +kP('M 150 196 Q 170 140 226 138 Q 268 140 282 178 Q 240 196 196 192 Z',"#4cc9f0")
+  +kEye(244,162,8)+kSmile(250,178,13)
+  +kP('M 96 150 Q 116 128 140 146 Q 116 156 96 150 Z',"#ffffff")
+  +kP('M 282 104 Q 302 84 326 100 Q 302 112 282 104 Z',"#ffffff"); },
+mountain:function(){ return kSunSmall(64,56,28)+kCloud(332,58,.8)
+  +kP('M 24 292 L 148 96 L 252 292 Z',"#8d99ae")
+  +kP('M 148 96 L 186 156 L 160 142 L 140 164 L 116 142 Z',"#ffffff")
+  +kP('M 168 292 L 286 140 L 384 292 Z',"#6c7a8d")
+  +kP('M 286 140 L 316 182 L 296 170 L 280 188 L 262 168 Z',"#ffffff")
+  +kTree(84,292,.78)+kTree(330,292,.72)+kTree(200,292,.6); },
+house:function(){ return kSunSmall(60,54,27)+kCloud(338,54,.78)
+  +kR(104,142,192,140,14,"#ffd6a5")
+  +kP('M 78 150 L 200 58 L 322 150 Z',"#e63946")
+  +kR(252,76,36,62,8,"#b8b8c8")+kCloud(276,52,.55,"#e9ecef")
+  +kR(176,206,48,76,10,"#8a5a33")+kC(214,246,6,"#ffd60a")
+  +kR(122,172,42,42,9,"#aee7ff")+kR(238,172,42,42,9,"#aee7ff")
+  +kL(143,172,143,214,KOUT,5)+kL(259,172,259,214,KOUT,5)
+  +kTree(56,292,.72)+kFlower(344,292,.62,"#f7a8d8"); },
+garden:function(){ return kSunSmall(62,54,27)+kCloud(334,56,.8)
+  +kTree(200,268,1.05)
+  +kC(164,128,12,"#e63946")+kC(234,116,12,"#e63946")+kC(200,160,12,"#e63946")
+  +kFlower(76,292,.85,"#ef476f")+kFlower(140,292,.65,"#ffd60a","#fb8500")
+  +kFlower(268,292,.65,"#9b5de5","#ffd60a")+kFlower(330,292,.85,"#ffffff","#ffb703")
+  +kL(30,262,370,262,"#c98a4b",9)
+  +kL(70,238,70,286,"#c98a4b",9)+kL(330,238,330,286,"#c98a4b",9); },
+farm:function(){ return kSunSmall(60,54,27)+kCloud(338,54,.78)
+  +kR(104,138,192,144,12,"#e63946")
+  +kP('M 84 146 L 200 62 L 316 146 Z',"#8a5a33")
+  +kR(164,196,72,86,10,"#8a5a33")
+  +kL(164,196,236,282,"#ffffff",9)+kL(236,196,164,282,"#ffffff",9)
+  +kR(176,116,48,42,9,"#ffffff")+kL(200,116,200,158,KOUT,6)+kL(176,137,224,137,KOUT,6)
+  +kC(72,246,34,"#ffffff")+kEye(62,240,6)+kEye(84,240,6)+kE(73,260,16,11,"#ffb3c6")
+  +kC(332,246,32,"#ffd60a")+kEye(324,240,6)+kE(356,252,17,10,"#fb8500")
+  +kL(24,282,376,282,"#c98a4b",8); },
+doll:function(){ return kP('M 200 158 L 276 292 L 124 292 Z',"#9b5de5")
+  +kP('M 200 158 L 240 292 L 160 292 Z',"#f15bb5")
+  +kL(170,182,118,224,"#ffd9b3",15)+kL(230,182,282,224,"#ffd9b3",15)
+  +kR(166,146,68,50,17,"#ef476f")
+  +kC(200,106,42,"#ffd9b3")
+  +kC(146,92,28,"#8a5a33")+kC(254,92,28,"#8a5a33")
+  +kP('M 158 106 Q 162 52 200 50 Q 238 52 242 106 L 228 92 Q 200 76 172 92 Z',"#8a5a33")
+  +kP('M 200 52 L 164 30 L 168 66 Z',"#ef476f")+kP('M 200 52 L 236 30 L 232 66 Z',"#ef476f")
+  +kC(200,50,11,"#ffd60a")
+  +kFace(200,110,16)+kHeart(200,228,.6,"#ffffff"); },
+book:function(){ return kP('M 200 92 Q 150 62 82 76 L 82 252 Q 150 238 200 268 Q 250 238 318 252 L 318 76 Q 250 62 200 92 Z',"#ffffff")
+  +kP('M 200 92 Q 150 62 82 76 L 82 252 Q 150 238 200 268 Z',"#dff3ff")
+  +kL(200,92,200,268,KOUT,6)
+  +kStar(140,140,24)+kHeart(262,140,.72)
+  +kL(108,196,174,186,"#8d99ae",8)+kL(108,222,174,212,"#8d99ae",8)
+  +kL(228,186,294,196,"#8d99ae",8)+kL(228,212,294,222,"#8d99ae",8)
+  +kP('M 82 76 Q 150 62 200 92 Q 250 62 318 76 L 318 96 Q 250 82 200 112 Q 150 82 82 96 Z',"#4361ee"); },
+phone:function(){ return kR(138,30,124,244,28,"#263238")
+  +kR(152,56,96,176,14,"#aee7ff")
+  +kC(200,254,11,"#ffffff")
+  +kNote(200,150,1.15,"#ef476f")
+  +kPath('M 92 92 Q 66 140 92 188 M 308 92 Q 334 140 308 188',"#ffb703",10)
+  +kHeart(200,96,.55); },
+trophy:function(){ return kStar(70,70,16)+kStar(334,70,16,"#f15bb5")
+  +kP('M 118 52 L 282 52 Q 282 160 200 176 Q 118 160 118 52 Z',"#ffd60a")
+  +kPath('M 118 76 Q 58 76 66 126 Q 74 168 132 164',"#ffb703",17)
+  +kPath('M 282 76 Q 342 76 334 126 Q 326 168 268 164',"#ffb703",17)
+  +kStar(200,110,34,"#ffffff")
+  +kR(182,176,36,52,10,"#ffb703")
+  +kR(128,228,144,26,11,"#8a5a33")+kR(108,254,184,30,11,"#5a3a1a")
+  +kFace(200,116,20); },
+earth:function(){ return kStar(62,62,14)+kStar(340,58,16)+kStar(56,226,12)+kStar(348,232,13)
+  +kC(200,162,112,"#4361ee")
+  +kP('M 118 108 Q 160 76 204 96 Q 196 140 150 146 Q 112 140 118 108 Z',"#57cc4a")
+  +kP('M 232 168 Q 286 150 306 196 Q 292 244 240 240 Q 214 210 232 168 Z',"#57cc4a")
+  +kP('M 128 216 Q 164 202 184 228 Q 168 262 132 252 Q 112 238 128 216 Z',"#2a9d4a")
+  +kFace(200,158,30); },
+fire:function(){ return kL(110,272,292,238,"#8a5a33",22)+kL(110,238,292,272,"#5a3a1a",22)
+  +kP('M 200 36 Q 262 116 252 188 Q 244 248 200 252 Q 156 248 148 188 Q 140 116 200 36 Z',"#fb8500")
+  +kP('M 200 104 Q 240 156 234 204 Q 228 240 200 242 Q 172 240 166 204 Q 160 156 200 104 Z',"#ffd60a")
+  +kP('M 200 164 Q 224 196 218 224 Q 212 242 200 242 Q 188 242 182 224 Q 176 196 200 164 Z',"#e63946")
+  +kFace(200,196,20)
+  +kC(96,96,8,"#ffb703")+kC(310,84,9,"#ffb703")+kC(332,160,7,"#fb8500"); },
+ghost:function(){ return kStar(66,64,14)+kStar(338,58,16)+kC(330,176,24,"#ffe66d")
+  +kP('M 118 272 L 118 148 Q 118 62 200 58 Q 282 62 282 148 L 282 272 L 246 240 L 214 272 L 182 240 L 150 272 Z',"#ffffff")
+  +kEye(166,142,11)+kEye(234,142,11)
+  +kE(200,182,17,23,"#263238")+kCheeks(200,176,54)
+  +kE(104,196,24,38,"#ffffff")
+  +kE(296,196,24,38,"#ffffff"); },
+superhero:function(){ return kP('M 150 150 Q 84 210 76 292 L 168 292 L 176 180 Z',"#4361ee")
+  +kP('M 250 150 Q 316 210 324 292 L 232 292 L 224 180 Z',"#4361ee")
+  +kPerson(200,292,"#e63946","#4361ee","#263238","up")
+  +kStar(200,214,27,"#ffd60a")
+  +kR(162,126,76,22,11,"#4361ee")
+  +kEye(180,137,6)+kEye(220,137,6); },
+soldier:function(){ return kPerson(200,292,"#57cc4a","#2a9d4a","#263238","out")
+  +kP('M 152 120 Q 158 62 200 58 Q 242 62 248 120 L 274 132 Q 200 150 126 132 Z',"#2a9d4a")
+  +kStar(200,96,16,"#ffd60a")
+  +kR(164,214,72,17,8,"#5a3a1a")+kR(188,217,24,11,4,"#ffd60a")
+  +kStar(232,190,14,"#ffd60a"); },
+indian:function(){ return kPerson(200,292,"#f4a259","#8a5a33","#263238","out","#e8b07d")
+  +kP('M 200 96 L 176 18 L 224 18 Z',"#e63946")
+  +kP('M 164 102 L 122 36 L 164 22 Z',"#ffd60a")
+  +kP('M 236 102 L 278 36 L 236 22 Z',"#4361ee")
+  +kP('M 140 108 L 88 62 L 126 44 Z',"#06d6a0")
+  +kP('M 260 108 L 312 62 L 274 44 Z',"#f15bb5")
+  +kR(154,98,92,24,12,"#8a5a33")+kC(200,110,11,"#ffd60a")
+  +kL(170,152,230,152,"#e63946",7)+kL(174,166,226,166,"#4361ee",7); }
+,
+dragon:function(){ return kP('M 96 250 Q 44 258 28 288 Q 88 292 128 266 Z',"#2a9d4a")
+  +kP('M 150 170 Q 92 120 84 52 Q 142 84 176 128 Q 196 78 244 62 Q 224 128 196 164 Z',"#57cc4a")
+  +kE(188,216,96,62,"#43aa8b")+kE(196,238,56,40,"#ffe8a3")
+  +kR(122,252,30,40,13,"#43aa8b")+kR(230,252,30,40,13,"#43aa8b")
+  +kPath('M 252 198 Q 264 118 308 96',"#43aa8b",50)
+  +kE(330,92,46,36,"#43aa8b")
+  +kP('M 306 66 L 292 30 L 326 50 Z',"#ffd60a")+kP('M 340 62 L 344 24 L 364 56 Z',"#ffd60a")
+  +kEye(332,84,9)+kE(362,106,13,10,"#2a9d4a")
+  +kP('M 368 118 Q 398 128 392 152 Q 374 140 362 132 Z',"#fb8500")
+  +kP('M 356 132 Q 380 150 368 170 Q 354 152 350 140 Z',"#e63946")
+  +kP('M 336 124 L 348 124 L 342 142 Z',"#ffffff")
+  +kCheeks(330,112,28)
+  +kP('M 140 168 L 160 128 L 182 164 Z',"#ffd60a")
+  +kP('M 196 160 L 218 120 L 238 158 Z',"#ffd60a"); }
+};
+Object.keys(KIDS_ART2).forEach(function(k){ KIDS_ART[k]=KIDS_ART2[k]; });
+/* Veľký obrázok motívu ako SVG. Pozadie + zem + jeden veľký
+   hlavný motív v strede, aby ho spoznalo aj 3-ročné dieťa. */
+function kidsMotifSvg(motifId, label){
+  var m = KIDS_MOTIFS[motifId] || KIDS_MOTIFS.music;
+  var art = KIDS_ART[m.id] ? KIDS_ART[m.id]() : KIDS_ART.music();
+  var night = m.bg==="#23255c" || m.bg==="#2b2d5c";
+  var decor = night
+    ? kStar(48,44,11)+kStar(356,40,12)+kStar(330,120,9)
+    : (m.id==="sun"||m.id==="rainbow"||m.id==="rain"||m.id==="umbrella"
+       ? "" : kCloud(58,44,.62)+kCloud(346,40,.58));
+  return '<svg viewBox="0 0 400 300" role="img" aria-label="'+esc(label||m.label)
+    +'" preserveAspectRatio="xMidYMid meet">'
+    +'<rect x="0" y="0" width="400" height="300" fill="'+m.bg+'"/>'
+    +decor
+    +'<ellipse cx="200" cy="308" rx="240" ry="52" fill="'+m.ground+'"/>'
+    +art+'</svg>';
+}
+function kidsMotifLabel(motifId){
+  var m = KIDS_MOTIFS[motifId];
+  return m ? m.label : "";
+}
+
+
 /* Vlastné okruhy pesničiek: uložené len v prehliadači hostiteľa
    (localStorage). Hosť ich u seba mať nemusí – hostiteľ pošle
    zoznam skladieb v nastavení miestnosti a možnosti odpovedí
@@ -386,7 +1861,9 @@ function loadCustomCategories(){
                  title:String(t.title).slice(0,120),
                  year:+t.year||0, id:String(t.id), country:t.country||"SK" };
       });
-      if (tracks.length) out.push({ id:c.id, name:c.name.slice(0,40), tracks:tracks });
+      if (tracks.length) out.push({ id:c.id, name:c.name.slice(0,40),
+        kids:kidsCategoryIsKids({ name:c.name, tracks:tracks, kids:c.kids }),
+        tracks:tracks });
     });
   }catch(e){}
   customCatsCache=out;
@@ -425,13 +1902,51 @@ function createHostEngine(opts){
      okruh funguje pre hostí úplne rovnako ako hotová kategória. */
   var allTracks = TRACKS.map(function(t){
     return { catId:CATEGORIES[t[0]].id, artist:t[1], title:t[2], year:t[3],
-             provider:t[4], id:t[5], country:t[6]||"SK" };
+             provider:t[4], id:t[5], country:t[6]||"SK", kids:false };
   });
   (config.customCategories||[]).forEach(function(cc){
+    /* Detský okruh (aj uložený vo v11 bez príznaku) sa rozpozná
+       z názvu / interpretov; rozhoduje kategória daného kola,
+       takže pri zmiešaných okruhoch sú obrázkové len detské kolá. */
+    var ccKids = kidsCategoryIsKids(cc);
     (cc.tracks||[]).forEach(function(t){
       allTracks.push({ catId:cc.id, artist:t.artist, title:t.title,
-        year:t.year||0, provider:"a", id:String(t.id), country:t.country||"SK" });
+        year:t.year||0, provider:"a", id:String(t.id), country:t.country||"SK",
+        kids:ccKids });
     });
+  });
+  /* Motív každej skladby + ktoré detské skladby smú do kola.
+     Detská pesnička bez rozpoznateľného motívu z názvu sa do
+     detského kola nedostane (vymení sa za inú s motívom), kým
+     ich v okruhu nie je primálo – vtedy pomôže motív interpreta.
+     Nikdy prázdny/neutrálny obrázok, z ktorého sa nedá hádať. */
+  allTracks.forEach(function(t){ t.motif = kidsMotifForTrack(t); });
+  var kidsTitleCount = {};
+  allTracks.forEach(function(t){
+    if (t.kids && t.motif && t.motif.source==="title")
+      kidsTitleCount[t.catId] = (kidsTitleCount[t.catId]||0)+1;
+  });
+  allTracks.forEach(function(t){
+    t.kidsPlayable = !t.kids || (!!t.motif &&
+      (t.motif.source==="title" || (kidsTitleCount[t.catId]||0) < 4));
+  });
+  /* Poistka: detský okruh bez jedinej hrateľnej skladby by hru
+     zasekol – vtedy dostane každá skladba konkrétny motív
+     deterministicky z názvu (stále ten istý obrázok). */
+  var kidsCatPlayable = {};
+  allTracks.forEach(function(t){
+    if (t.kids && t.kidsPlayable) kidsCatPlayable[t.catId]=true;
+  });
+  var KIDS_FALLBACK_MOTIFS = ["rainbow","ball","star","heart","flower","sun","butterfly","cake"];
+  allTracks.forEach(function(t){
+    if (!t.kids || kidsCatPlayable[t.catId]) return;
+    if (!t.motif){
+      var h=0, key=t.artist+"|"+t.title;
+      for (var i=0;i<key.length;i++) h=(h*31+key.charCodeAt(i))>>>0;
+      t.motif = { id:KIDS_FALLBACK_MOTIFS[h%KIDS_FALLBACK_MOTIFS.length],
+                  source:"fallback" };
+    }
+    t.kidsPlayable = true;
   });
   var categoryNames = {};
   config.categories.forEach(function(id){
@@ -466,8 +1981,17 @@ function createHostEngine(opts){
   function pool(){
     var out=[];
     for (var i=0;i<allTracks.length;i++)
-      if (config.categories.indexOf(allTracks[i].catId) >= 0) out.push(i);
+      if (config.categories.indexOf(allTracks[i].catId) >= 0 &&
+          allTracks[i].kidsPlayable) out.push(i);
     return out;
+  }
+  function roundAnswerMs(){
+    return (round && round.kids) ? (timing.kidsAnswerMs||15000) : timing.answerMs;
+  }
+  function roundWrongPenalty(){
+    return (round && round.kids)
+      ? (timing.kidsWrongPenalty!=null ? timing.kidsWrongPenalty : 50)
+      : timing.wrongPenalty;
   }
   function buzzKey(p){ return config.mode==="free" ? "p:"+p.id : "t:"+(p.team==null?0:p.team); }
   function playerById(id){ for (var i=0;i<players.length;i++) if (players[i].id===id) return players[i]; return null; }
@@ -499,6 +2023,8 @@ function createHostEngine(opts){
       buzzedBy: activeBuzz ? (playerById(activeBuzz.playerId)||{}).name : null,
       buzzedById: activeBuzz ? activeBuzz.playerId : null,
       answerMsLeft: activeBuzz ? Math.max(0, activeBuzz.deadlineMs - now()) : null,
+      kidsRound: !!(round && round.kids),
+      answerMsTotal: roundAnswerMs(),
       teamScores: teamScores(),
       players: players.map(function(p){
         return { id:p.id, name:p.name, team:p.team, isHost:p.isHost, score:p.score,
@@ -628,11 +2154,54 @@ function createHostEngine(opts){
   function optionsMsg(){
     return { type:"options", key:round.key,
       options: round.optionIdxs.map(function(i){ return trackObjLabel(allTracks[i]); }),
+      /* detské kolo: len 2 možnosti a ku každej motív obrázka;
+         starší hosť bez podpory obrázkov uvidí 2 textové možnosti */
+      kids: !!round.kids,
+      motifs: round.kids ? round.optionIdxs.map(function(i){
+        return allTracks[i].motif ? allTracks[i].motif.id : "music"; }) : null,
+      answerMs: roundAnswerMs(),
       answerMsLeft: Math.max(0, activeBuzz.deadlineMs - now()) };
   }
 
   /* ---- tok pesničky ---- */
+  function buildKidsOptions(trackIdx){
+    var correct = allTracks[trackIdx];
+    var correctMotif = correct.motif ? correct.motif.id : "music";
+    var cm = KIDS_MOTIFS[correctMotif] || {};
+    function score(i){
+      var t=allTracks[i], m=t.motif ? KIDS_MOTIFS[t.motif.id] : null;
+      var sc=0;
+      if (t.catId===correct.catId) sc+=4;          /* ten istý detský okruh */
+      if (m && cm.group && m.group!==cm.group) sc+=2; /* iná skupina motívu */
+      if (m && cm.color && m.color!==cm.color) sc+=1; /* iná dominantná farba */
+      if (t.artist!==correct.artist) sc+=1;
+      return sc;
+    }
+    var cands=[];
+    for (var i=0;i<allTracks.length;i++){
+      if (i===trackIdx) continue;
+      if (config.categories.indexOf(allTracks[i].catId)<0) continue;
+      if (!allTracks[i].kidsPlayable) continue;
+      if (!allTracks[i].motif || allTracks[i].motif.id===correctMotif) continue;
+      if (trackObjLabel(allTracks[i])===trackObjLabel(correct)) continue;
+      cands.push(i);
+    }
+    cands = shuffle(cands, rng).sort(function(a,b){ return score(b)-score(a); });
+    if (!cands.length){
+      /* núdzovo: akákoľvek iná skladba z vybraných okruhov */
+      for (var j=0;j<allTracks.length && !cands.length;j++)
+        if (j!==trackIdx && config.categories.indexOf(allTracks[j].catId)>=0)
+          cands.push(j);
+    }
+    if (!cands.length){
+      /* posledná poistka, nech kolo nikdy nespadne */
+      for (var j2=0;j2<allTracks.length && !cands.length;j2++)
+        if (j2!==trackIdx) cands.push(j2);
+    }
+    return shuffle([trackIdx, cands[0]], rng);
+  }
   function buildOptions(trackIdx){
+    if (allTracks[trackIdx].kids) return buildKidsOptions(trackIdx);
     var cat = allTracks[trackIdx].catId;
     var sameCat=[], other=[];
     for (var i=0;i<allTracks.length;i++){
@@ -661,7 +2230,9 @@ function createHostEngine(opts){
     round = { trackIdx:trackIdx, optionIdxs:buildOptions(trackIdx),
       buzzedKeys:[], revision:replacements,
       key: roundIndex+":"+replacements+":"+randHex(3),
-      url:null, categoryId:allTracks[trackIdx].catId };
+      url:null, categoryId:allTracks[trackIdx].catId,
+      kids:!!allTracks[trackIdx].kids,
+      motif:allTracks[trackIdx].motif ? allTracks[trackIdx].motif.id : null };
     players.forEach(function(p){ p.audioError=null; p.audioErrorKey=null; });
     phase="loading"; broadcastState();
     var myKey=round.key;
@@ -728,6 +2299,7 @@ function createHostEngine(opts){
       winnerName: winner ? winner.name : null,
       winnerId: winner ? winner.id : null,
       points: points, note: note||null,
+      kids: !!round.kids, motif: round.kids ? round.motif : null,
       correctLabel: trackObjLabel(t) };
   }
   function finishSongNobody(){
@@ -743,10 +2315,11 @@ function createHostEngine(opts){
     return list.length>0 && list.every(function(k){ return round.buzzedKeys.indexOf(k)>=0; });
   }
   function buzzFail(p, note, isTimeout){
-    p.score -= timing.wrongPenalty; p.wrong++; p.streak=0;
+    var penalty = roundWrongPenalty();
+    p.score -= penalty; p.wrong++; p.streak=0;
     broadcastEvent({ type:"answerWrong",
       id:(round?round.key:"")+":"+p.id+":"+now(),
-      playerId:p.id, name:p.name, points:-timing.wrongPenalty,
+      playerId:p.id, name:p.name, points:-penalty,
       timeout:!!isTimeout });
     activeBuzz=null;
     if (allConnectedBuzzed()){
@@ -771,14 +2344,14 @@ function createHostEngine(opts){
     elapsedBaseMs = elapsed; playingSinceMs=null;
     clearTimers();
     activeBuzz = { playerId:p.id, key:key, elapsedMs:elapsed,
-                   deadlineMs: now()+timing.answerMs };
+                   deadlineMs: now()+roundAnswerMs() };
     phase="buzzed";
     if (p.isHost && opts.onOptions) opts.onOptions(optionsMsg());
     else sendTo(p, optionsMsg());
     broadcastState();
-    later(timing.answerMs, function(){
+    later(roundAnswerMs(), function(){
       if (!paused && phase==="buzzed" && activeBuzz && activeBuzz.playerId===p.id)
-        buzzFail(p, p.name+" nestihol odpovedať (−"+timing.wrongPenalty+").", true);
+        buzzFail(p, p.name+" nestihol odpovedať (−"+roundWrongPenalty()+").", true);
     });
   }
   function handleAnswer(p, msg){
@@ -794,7 +2367,7 @@ function createHostEngine(opts){
       revealInfo = revealData(p, pts, null);
       activeBuzz=null; phase="reveal"; broadcastState();
     } else {
-      buzzFail(p, p.name+" odpovedal zle (−"+timing.wrongPenalty+").");
+      buzzFail(p, p.name+" odpovedal zle (−"+roundWrongPenalty()+").");
     }
   }
   function handleReady(p, msg){
@@ -938,13 +2511,13 @@ function createHostEngine(opts){
     if (!paused) return false;
     paused=false;
     if (phase==="buzzed" && activeBuzz){
-      activeBuzz.deadlineMs=now()+(pausedAnswerLeftMs==null?timing.answerMs:pausedAnswerLeftMs);
+      activeBuzz.deadlineMs=now()+(pausedAnswerLeftMs==null?roundAnswerMs():pausedAnswerLeftMs);
       pausedAnswerLeftMs=null;
       var pid=activeBuzz.playerId, pname=(playerById(pid)||{}).name||"Hráč";
       broadcastState();
       later(Math.max(0,activeBuzz.deadlineMs-now()), function(){
         if (!paused && phase==="buzzed" && activeBuzz && activeBuzz.playerId===pid)
-          buzzFail(playerById(pid), pname+" nestihol odpovedať (−"+timing.wrongPenalty+").", true);
+          buzzFail(playerById(pid), pname+" nestihol odpovedať (−"+roundWrongPenalty()+").", true);
       });
     } else if (phase==="playing" || phase==="countdown"){
       beginCountdown(true); /* krátky odpočet, potom hrá ďalej od pauzy */
@@ -995,7 +2568,7 @@ function createHostEngine(opts){
     replaceCurrentSong:replaceCurrentSong, kickPlayer:kickPlayer,
     /* len pre selftest */
     _debug:function(){ return { phase:phase, round:round, players:players,
-      paused:paused, playlist:playlist.slice(),
+      paused:paused, playlist:playlist.slice(), allTracks:allTracks,
       everPlayed:Object.keys(everPlayedIdx).length }; }
   };
 }
@@ -1406,6 +2979,8 @@ function celebrateCorrect(reveal){
   S.lastCelebration={ name:reveal.winnerName, points:reveal.points, mine:mine };
   showCelebration(
     '<div class="big-check">✓</div>'
+    +(reveal.kids && reveal.motif
+      ? '<div class="cel-kids">'+kidsMotifSvg(reveal.motif, reveal.title)+'</div>' : '')
     +'<div class="who">🎉 '+esc(reveal.winnerName)+' uhádol/a!</div>'
     +'<div class="points" id="cel-points">+0 bodov</div>'
     +'<div class="song">'+esc(reveal.artist)
@@ -1564,7 +3139,7 @@ window.addEventListener("popstate", function(){
    pevná verejná adresa, bez ohľadu na to, kde je hra otvorená. */
 var PUBLIC_ORIGIN = "https://filipacko.github.io";
 var PUBLIC_BASE = PUBLIC_ORIGIN+"/3-sekundy-slavy/";
-var PUBLIC_GAME_URL = PUBLIC_BASE+"?v=11";
+var PUBLIC_GAME_URL = PUBLIC_BASE+"?v=12";
 function isPublicOrigin(origin){
   var o = (origin===undefined)
     ? (function(){ try{ return location.origin||""; }catch(e){ return ""; } })()
@@ -1582,10 +3157,10 @@ function publicGameWarningHtml(id){
     +'Otvor verejnú hru a miestnosť vytvor tam – hostia sa potom pripoja cez QR kód alebo odkaz. '
     +'Vlastné okruhy uložené v tejto kópii sa na verejnej adrese nemusia ukázať.'
     +'<div style="height:12px"></div>'
-    +'<a class="btn btn-green" id="'+id+'-btn" href="'+PUBLIC_GAME_URL+'" target="_blank" rel="noopener">Otvoriť verejnú hru (v11)</a>'
+    +'<a class="btn btn-green" id="'+id+'-btn" href="'+PUBLIC_GAME_URL+'" target="_blank" rel="noopener">Otvoriť verejnú hru (v12)</a>'
     +'<p class="small" style="margin:10px 0 0;word-break:break-all;color:inherit;opacity:.85">'+PUBLIC_GAME_URL+'</p></div>';
 }
-/* Pozvánka pre hostí: ?v=11 je cache-bust (hosť so starou stránkou
+/* Pozvánka pre hostí: ?v=12 je cache-bust (hosť so starou stránkou
    v cache si vynúti načítanie aktuálnej), &p= je verzia protokolu,
    &t=s vlastný server / &t=m&b=N záložný MQTT broker, na ktorom
    hostiteľ práve je. Staré odkazy (#room=…&b=N) fungujú ďalej.
@@ -1593,7 +3168,7 @@ function publicGameWarningHtml(id){
 function inviteUrlFor(roomId, brokerIdx, transport){
   var hash="#room="+roomId+"&p="+PROTOCOL
     +(transport==="server" ? "&t=s" : "&t=m&b="+(brokerIdx||0));
-  return PUBLIC_BASE+"?v=11"+hash;
+  return PUBLIC_BASE+"?v=12"+hash;
 }
 function endpointKey(ep){
   if (!ep) return "-";
@@ -2141,7 +3716,9 @@ function renderHome(errorText){
   }).join("");
   var customListHtml = loadCustomCategories().map(function(c){
     return '<div class="custom-row"><span class="nm">'+esc(c.name)
-      +'<div class="sub">'+c.tracks.length+' pesničiek · uložené v tomto prehliadači</div></span>'
+      +'<div class="sub">'+c.tracks.length+' pesničiek'
+      +(c.kids?' · detský – výber z 2 obrázkov':'')
+      +' · uložené v tomto prehliadači</div></span>'
       +'<button type="button" class="mini-btn" data-custom-edit="'+esc(c.id)+'">Upraviť</button>'
       +'<button type="button" class="mini-btn danger" data-custom-delete="'+esc(c.id)+'">Zmazať</button></div>';
   }).join("");
@@ -2691,7 +4268,8 @@ function collectGeneratedTracks(phrase, opts){
   }
   return Promise.all([worker(),worker(),worker()]).then(function(){
     if (opts.isCancelled && opts.isCancelled())
-      return { tracks:[], found:0, failures:failures, queries:total, cancelled:true };
+      return { tracks:[], found:0, failures:failures, queries:total, cancelled:true,
+               strictKids:!!plan.strictKids };
     if (failures>=total && total>0) throw new Error("search-failed");
     candidates.forEach(function(c){
       c.score=c.scoreAcc+Math.min(c.hits,4)*3;
@@ -2734,7 +4312,7 @@ function collectGeneratedTracks(phrase, opts){
                return { artist:c.artist, title:c.title, year:c.year,
                         id:c.id, country:c.country }; }),
              found:candidates.length, failures:failures, queries:total,
-             themes:plan.themes };
+             themes:plan.themes, strictKids:!!plan.strictKids };
   });
 }
 
@@ -2751,6 +4329,7 @@ function renderCustomEditor(editId){
   var existing=editId?customCategoryById(editId):null;
   customEdit={ id:existing?existing.id:null,
     name:existing?existing.name:"",
+    kids:existing?kidsCategoryIsKids(existing):false,
     tracks:existing?existing.tracks.slice():[],
     results:[], query:"", error:"", searching:false,
     phrase:existing?existing.name:"", generating:false,
@@ -2816,6 +4395,12 @@ function drawCustomEditor(){
     +'<input type="text" id="custom-name" maxlength="40" placeholder="napr. Svetové hity all time" value="'+esc(ed.name)+'">'
     +'<label class="fld">Pesničky v okruhu ('+ed.tracks.length+')</label>'
     +(tracksHtml||'<p class="muted">Zatiaľ žiadne. Napíš frázu vyššie a ťukni Vytvoriť okruh z frázy.</p>')
+    +((ed.kids || kidsNameLooksKids(ed.name))
+      ? '<p class="ok" style="margin:14px 0">Detský okruh: v hre sa po zabzučaní '
+        +'bude vyberať len medzi <strong>2 veľkými obrázkami</strong> charakteristickými '
+        +'pre pesničku, aby mohli hrať aj deti, ktoré ešte nečítajú. '
+        +'Pesničky bez rozpoznateľného motívu sa v detskom kole vymenia za iné.</p>'
+      : '')
     +'<p class="'+(missing?"warn":"ok")+'" style="margin:14px 0">'
     +(missing
       ? 'Okruh potrebuje aspoň '+ed.minTracks+' pesničiek – chýba ešte '+missing
@@ -2888,7 +4473,10 @@ function drawCustomEditor(){
     }
     var list=loadCustomCategories().slice();
     var id=ed.id||("custom-"+randHex(4));
-    var saved={ id:id, name:ed.name.slice(0,40), tracks:ed.tracks.slice() };
+    var saved={ id:id, name:ed.name.slice(0,40),
+      kids:!!(ed.kids || kidsNameLooksKids(ed.name) ||
+              kidsCategoryIsKids({ name:ed.name, tracks:ed.tracks })),
+      tracks:ed.tracks.slice() };
     var at=list.findIndex(function(c){ return c.id===id; });
     if (at>=0) list[at]=saved; else list.push(saved);
     saveCustomCategories(list);
@@ -2922,6 +4510,7 @@ function generateCustomFromPhrase(){
   }).then(function(res){
     if (customEdit!==ed || ed.genToken!==token || res.cancelled) return;
     ed.generating=false; ed.genProgress=null; ed.genFound=res.found;
+      ed.kids=!!res.strictKids || kidsNameLooksKids(phrase);
     if (res.tracks.length<GEN_MIN){
       ed.genError="Pre frázu „"+phrase+"“ sa našlo len "+res.tracks.length
         +" pesničiek s ukážkou (treba aspoň "+GEN_MIN+"). "
@@ -3742,7 +5331,7 @@ function renderJoinError(text, kind){
 function reloadFreshPage(){
   /* Aj obnovenie ide na kanonickú verejnú adresu, nie na kópiu,
      v ktorej je stránka práve otvorená. */
-  location.assign(PUBLIC_BASE+"?v=11&cb="+Date.now()+location.hash);
+  location.assign(PUBLIC_BASE+"?v=12&cb="+Date.now()+location.hash);
 }
 function renderReconnecting(){
   if (S.state){ showBanner("Pripojenie sa obnovuje…"); S.view="room"; return; }
@@ -4012,7 +5601,11 @@ function renderRoom(force){
     else if (st.phase==="playing"){
       var canBuzz = my && my.audioReady && !my.buzzed && !st.paused;
       var buzzLabel = st.paused ? "Pauza" : !my ? "BZUČ" : my.buzzed ? "Už si bzučal" : (!my.audioReady ? "Načítava sa zvuk…" : "BZUČ");
-      html+='<p class="status-line">Kto prvý zabzučí, odpovedá. Správna odpoveď do 3 s = 1000 bodov, zlá = −150.</p>'
+      html+='<p class="status-line">'
+        +(st.kidsRound
+          ? 'Detské kolo: kto prvý zabzučí, vyberá z 2 veľkých obrázkov. Zlá odpoveď = −50.'
+          : 'Kto prvý zabzučí, odpovedá. Správna odpoveď do 3 s = 1000 bodov, zlá = −150.')
+        +'</p>'
         +'<div class="progress"><div id="prog-fill"></div></div>'
         +'<div class="elapsed" id="elapsed-line">0,0 s / 30 s</div>'
         +'<button id="buzz-btn" '+(canBuzz?"":"disabled")+'>'+buzzLabel+'</button>'
@@ -4040,13 +5633,31 @@ function renderRoom(force){
           }, ANSWER_GUARD_MS+20);
         }
         var guarding = Date.now()-S.optionsShownAt < ANSWER_GUARD_MS;
-        html+='<p class="status-line">Odpovedáš! Vyber správnu pesničku:</p>'
-          +'<div class="answer-timer"><div id="answer-fill"></div></div>'
-          +'<div class="options'+(guarding?" guarded":"")+'">'
-          +S.options.options.map(function(label,i){
-              return '<button class="option" data-opt="'+i+'" '+((S.answering||guarding)?"disabled":"")+'>'+esc(label)+'</button>';
-            }).join("")
-          +'</div>';
+        if (S.options.kids && S.options.motifs){
+          /* Detské kolo: len 2 obrovské obrázky, jeden ťuk = odpoveď.
+             Názov je len malý popisok pre dospelého. Ochranná lehota
+             proti ghost clicku z bzučiaka platí rovnako. */
+          html+='<p class="status-line kids-status">Ťukni na obrázok pesničky!</p>'
+            +'<div class="answer-timer"><div id="answer-fill"></div></div>'
+            +'<div class="options kids'+(guarding?" guarded":"")+'">'
+            +S.options.options.map(function(label,i){
+                var motif=S.options.motifs[i]||"music";
+                return '<button class="option kids-option" data-opt="'+i+'" '
+                  +'aria-label="'+esc(kidsMotifLabel(motif)+' – '+label)+'" '
+                  +((S.answering||guarding)?"disabled":"")+'>'
+                  +kidsMotifSvg(motif, label)
+                  +'<span class="kids-caption">'+esc(label)+'</span></button>';
+              }).join("")
+            +'</div>';
+        } else {
+          html+='<p class="status-line">Odpovedáš! Vyber správnu pesničku:</p>'
+            +'<div class="answer-timer"><div id="answer-fill"></div></div>'
+            +'<div class="options'+(guarding?" guarded":"")+'">'
+            +S.options.options.map(function(label,i){
+                return '<button class="option" data-opt="'+i+'" '+((S.answering||guarding)?"disabled":"")+'>'+esc(label)+'</button>';
+              }).join("")
+            +'</div>';
+        }
       } else {
         html+='<p class="status-line">'+esc(st.buzzedBy||"Hráč")+' bzučal a odpovedá…</p>'
           +scoreboardHtml(st);
@@ -4059,6 +5670,8 @@ function renderRoom(force){
           ? '<div class="winner-line">🎉 '+esc(r.winnerName)+' uhádol/a!</div>'
             +'<div class="winner-pts">+'+r.points+' bodov</div>'
           : (r.note?'<p class="muted" style="font-weight:700;font-size:1.1rem">'+esc(r.note)+'</p>':''))
+        +(r.kids && r.motif
+          ? '<div class="reveal-kids">'+kidsMotifSvg(r.motif, r.title)+'</div>' : '')
         +'<div class="artist">'+esc(r.artist)+'</div>'
         +'<div class="title">'+esc(r.title)+(r.year?' · '+r.year:'')+'</div>'
         +'<p class="muted small">'+esc(r.categoryName)+'</p></div>'
@@ -4297,7 +5910,7 @@ function startTick(){
     var af=$("#answer-fill");
     if (af && st.phase==="buzzed" && !st.paused && st.answerMsLeft!=null && S.stateAt){
       var left=Math.max(0, st.answerMsLeft-(Date.now()-S.stateAt));
-      af.style.width=(left/TIMING.answerMs*100)+"%";
+      af.style.width=(left/((st.answerMsTotal)||TIMING.answerMs)*100)+"%";
     }
   };
   tick();
@@ -4436,23 +6049,23 @@ function runSelftest(){
   check("body: −30/s po 3 s", pointsForTime(13000)===700);
   check("body: minimum 100", pointsForTime(60000)===100);
   check("odkaz pre hostí nesie cache-bust, protokol aj broker",
-    /\?v=11#room=ps3-test&p=2&t=m&b=1$/.test(inviteUrlFor("ps3-test",1,"mqtt")));
+    /\?v=12#room=ps3-test&p=2&t=m&b=1$/.test(inviteUrlFor("ps3-test",1,"mqtt")));
   check("odkaz na vlastný server nesie &t=s",
-    /\?v=11#room=ps3-test&p=2&t=s$/.test(inviteUrlFor("ps3-test",null,"server")));
+    /\?v=12#room=ps3-test&p=2&t=s$/.test(inviteUrlFor("ps3-test",null,"server")));
   check("pozvánka je vždy kanonická verejná adresa, aj z cudzieho originu",
     inviteUrlFor("ps3-test",null,"server")===
-      "https://filipacko.github.io/3-sekundy-slavy/?v=11#room=ps3-test&p=2&t=s" &&
+      "https://filipacko.github.io/3-sekundy-slavy/?v=12#room=ps3-test&p=2&t=s" &&
     inviteUrlFor("ps3-test",1,"mqtt").indexOf(
-      "https://filipacko.github.io/3-sekundy-slavy/?v=11#room=")===0 &&
-    PUBLIC_GAME_URL==="https://filipacko.github.io/3-sekundy-slavy/?v=11");
+      "https://filipacko.github.io/3-sekundy-slavy/?v=12#room=")===0 &&
+    PUBLIC_GAME_URL==="https://filipacko.github.io/3-sekundy-slavy/?v=12");
   check("mimo verejného originu je vytvorenie miestnosti zablokované",
     canCreateRoomHere("https://nieco.metaaiivm.com")===false &&
     canCreateRoomHere("null")===false &&
     canCreateRoomHere("")===false &&
     canCreateRoomHere("https://filipacko.github.io")===true);
-  check("varovanie mimo verejnej adresy nesie tlačidlo na v11",
+  check("varovanie mimo verejnej adresy nesie tlačidlo na v12",
     publicGameWarningHtml("public-game-warning").indexOf(
-      'href="https://filipacko.github.io/3-sekundy-slavy/?v=11"')>=0);
+      'href="https://filipacko.github.io/3-sekundy-slavy/?v=12"')>=0);
   renderHome();
   check("domov: mimo verejnej adresy varovanie + zablokované vytvorenie",
     isPublicOrigin()
@@ -5064,7 +6677,7 @@ function runSelftest(){
       check("prepnutie na záložný broker vytvorí miestnosť",
         !!S.engine && S.brokerIdx===1);
       check("pozvánka nesie cache-bust, protokol, broker a 128-bitové ID",
-        /^https:\/\/filipacko\.github\.io\/3-sekundy-slavy\/\?v=11#room=[0-9a-f]{32}&p=2&t=m&b=1$/.test(S.inviteUrl));
+        /^https:\/\/filipacko\.github\.io\/3-sekundy-slavy\/\?v=12#room=[0-9a-f]{32}&p=2&t=m&b=1$/.test(S.inviteUrl));
       check("QR kód sa vytvoril bez CDN",
         !!($("#qr-wrap") && $("#qr-wrap").innerHTML.indexOf("<svg")>=0));
       /* 4. výpadok brokera hostiteľa v lobby: banner, miestnosť
@@ -5569,6 +7182,8 @@ function runSelftest(){
           artists.indexOf("Smejko a Tanculienka")>=0);
         var nagy=res.tracks.filter(function(t){
           return t.artist==="Peter Nagy"; });
+        check("vygenerovaný detský okruh nesie príznak strictKids",
+          res.strictKids===true);
         check("Peter Nagy je v detskom okruhu len z detských albumov",
           nagy.length>0 && nagy.every(function(t){
             return t.title!=="Profesor Indigo"; }));
@@ -5899,6 +7514,206 @@ function runSelftest(){
         S.view==="home" && !!$("#create-btn"));
       S.channel=null;
       try{ history.replaceState(null,"","#selftest"); }catch(e){}
+    });
+  });
+
+  step(function(){
+    /* Detské kolo (v12): len 2 veľké obrázky charakteristické
+       pre pesničku, motívy odlišné, správny motív = pesnička,
+       nerozpoznateľná detská pesnička sa vymení, nedetské kolo
+       má naďalej 4 textové možnosti, obrázok je deterministický. */
+    var cases=[["Traktor","tractor"],["Slon","elephant"],["Žabka","frog"],
+      ["Prší, prší","rain"],["Semafor","trafficlight"],["Narodeninová","cake"],
+      ["Paci Pac","hands"],["Vláčik","train"],["Autíčko","car"],
+      ["Kukulienka, kde si bola?","bird"],["Kačací tanec","duck"],
+      ["Pes a mačka","dog"],["Draka bolí zub","dragon"],["Tri prasiatka","pig"],
+      ["Abeceda","letters"],["Čísla","numbers"],["Zúbková víla","teeth"],
+      ["Uspávanka","sleep"],["Farby","rainbow"],["Bublinky","bath"],
+      ["Jednorožec","unicorn"],["Papagáj","parrot"],["T-Rex","dinosaur"],
+      ["Škôlka","school"],["Hasiči","firefighter"],["Policajti","police"],
+      ["Zmrzlina","icecream"],["Vianočná pesnička","christmas"],
+      ["Snehuliak","snow"],["Mikuláš","santa"],["Opica na bicykli","monkey"],
+      ["Lienka","ladybug"],["Včielka Mája","bee"],["Motýľ","butterfly"],
+      ["Korytnačka","turtle"],["Medveďku, daj labku","bear"],
+      ["Vlk a zajačik","wolf"],["Kohútik jarabý","chicken"],
+      ["Skáče žaba po blate","frog"],["Bim Bam Bom","drum"],
+      ["Hymna smelých pirátov","pirate"],["Hlava, ramená, kolená, palce","body"],
+      ["slonik","elephant"],["traktorček","tractor"],["žabiatko","frog"]];
+    check("motív sa rozpozná z názvu pesničky (aj zdrobneniny)",
+      cases.every(function(c){ return kidsMotifFromTitle(c[0])===c[1]; }));
+    check("nerozpoznateľný názov nemá motív z názvu",
+      kidsMotifFromTitle("Fúľa bakaná")===null &&
+      kidsMotifFromTitle("Ide ide")===null);
+    check("každý motív má vlastnú SVG scénu",
+      Object.keys(KIDS_MOTIFS).every(function(id){
+        return !!KIDS_ART[id] && kidsMotifSvg(id).indexOf("<svg")===0; }));
+    check("tá istá pesnička dostane vždy ten istý obrázok",
+      kidsMotifSvg(kidsMotifFromTitle("Traktor"))===
+        kidsMotifSvg(kidsMotifFromTitle("Traktor")) &&
+      kidsMotifSvg("tractor")!==kidsMotifSvg("elephant"));
+    check("detský okruh sa rozpozná z názvu aj z interpretov (aj bez príznaku z v11)",
+      kidsCategoryIsKids({ name:"Detská hudba", tracks:[] }) &&
+      kidsCategoryIsKids({ name:"Moje pesničky", tracks:[
+        { artist:"Paci Pac", title:"Traktor" },
+        { artist:"Spievankovo", title:"Prší, prší" },
+        { artist:"Smejko a Tanculienka", title:"Semafor" },
+        { artist:"Miro Jaroš", title:"Žabka" } ] }) &&
+      !kidsCategoryIsKids({ name:"Slovenské hity", tracks:[
+        { artist:"Elán", title:"Voda, čo ma drží nad vodou" },
+        { artist:"Team", title:"Reklama na ticho" } ] }));
+
+    var kidsTracks=[
+      ["Paci Pac","Traktor"],["Paci Pac","Slon"],["Miro Jaroš","Žabka"],
+      ["Spievankovo","Prší, prší"],["Smejko a Tanculienka","Semafor"],
+      ["UsmievAnka","Narodeninová"],["Fíha tralala","Bum bác"],
+      ["Dúhalka","Farby"],["Hanička a Murko","Autá"],["Mici a Mňau","Škôlka"],
+      ["Paci Pac","Paci pac"],["Spievankovo","Ide ide vláčik"],
+      ["Smejko a Tanculienka","Fúľa bakaná"],
+      ["Smejko a Tanculienka","Gundžulundžu"],["Fíha tralala","Ide ide"]
+    ].map(function(t,i){
+      return { artist:t[0], title:t[1], year:2020, id:"810000"+i, country:"SK" };
+    });
+    var gs=[];
+    var ek=makeRoom({ hostName:"HostK", categories:["custom-kids-test"],
+      customCategories:[{ id:"custom-kids-test", name:"Detská hudba",
+                          tracks:kidsTracks }],
+      mode:"free", songCount:2 }, gs);
+    var gk=makeGuest(ek,"token-kids-00000000000001","Dieťa");
+    gs.push(gk);
+    gk.send({ type:"join", name:"Dieťa", team:null });
+    return waitFor(function(){ return gk.playerId; }).then(function(){
+      check("detská hra odštartuje", ek.startGame()===null);
+      var dbg=ek._debug();
+      check("nerozpoznateľné detské pesničky sa do kola nedostanú",
+        dbg.playlist.every(function(i){
+          var t=dbg.allTracks[i];
+          return t.motif && t.motif.source==="title"; }) &&
+        !dbg.playlist.some(function(i){
+          return /Fúľa|Gundžulundžu|Ide ide$/.test(dbg.allTracks[i].title); }));
+      return waitFor(function(){ return ek.state().phase==="playing"; }, 8000);
+    }).then(function(){
+      check("detské kolo je označené v stave", ek.state().kidsRound===true);
+      gk.options=null;
+      gk.send({ type:"buzz", key:ek.state().songKey });
+      return waitFor(function(){ return gk.options; });
+    }).then(function(){
+      var dbg=ek._debug(), round=dbg.round;
+      var correct=dbg.allTracks[round.trackIdx];
+      var correctIdx=round.optionIdxs.indexOf(round.trackIdx);
+      check("detské kolo má presne 2 možnosti, obe s obrázkom",
+        gk.options.kids===true && gk.options.options.length===2 &&
+        gk.options.motifs.length===2 &&
+        gk.options.motifs.every(function(m){ return !!KIDS_ART[m]; }));
+      check("motívy oboch obrázkov sú odlišné",
+        gk.options.motifs[0]!==gk.options.motifs[1]);
+      check("správny obrázok zodpovedá hrajúcej pesničke",
+        gk.options.motifs[correctIdx]===kidsMotifFromTitle(correct.title));
+      check("detské kolo má 15 sekúnd na odpoveď",
+        gk.options.answerMs===15000 && gk.options.answerMsLeft>10000);
+      var wrongIdx=1-correctIdx;
+      gk.send({ type:"answer", key:ek.state().songKey, optionIndex:wrongIdx });
+      return waitFor(function(){
+        return gk.msgs.some(function(m){ return m.type==="answerWrong"; });
+      }).then(function(){
+        var ev=gk.msgs.filter(function(m){ return m.type==="answerWrong"; }).pop();
+        var me=ek.state().players.find(function(p){ return p.id===gk.playerId; });
+        check("zlá odpoveď v detskom kole je miernejšia (−50)",
+          ev.points===-50 && me.score===-50);
+        return waitFor(function(){ return ek.state().phase==="playing"; }, 8000);
+      });
+    }).then(function(){
+      ek._hostOptions=null;
+      ek.hostBuzz(ek.state().songKey);
+      return waitFor(function(){ return ek._hostOptions; });
+    }).then(function(){
+      var dbg=ek._debug(), round=dbg.round;
+      check("aj hostiteľ vyberá v detskom kole z 2 obrázkov",
+        ek._hostOptions.kids===true && ek._hostOptions.options.length===2);
+      ek.hostAnswer(ek.state().songKey, round.optionIdxs.indexOf(round.trackIdx));
+      return waitFor(function(){ return ek.state().phase==="reveal"; });
+    }).then(function(){
+      var st=ek.state(), dbg=ek._debug();
+      check("odhalenie ukáže obrázok správnej detskej pesničky",
+        st.reveal.kids===true &&
+        st.reveal.motif===kidsMotifFromTitle(dbg.allTracks[dbg.round.trackIdx].title));
+      ek.close();
+      /* nedetské kolo zostáva presne ako doteraz: 4 textové možnosti */
+      var gs2=[];
+      var ea=makeRoom({ hostName:"HostA", categories:["sk-klasiky"],
+        mode:"free", songCount:1 }, gs2);
+      var ga=makeGuest(ea,"token-adult-0000000000001","Dospelý");
+      gs2.push(ga);
+      ga.send({ type:"join", name:"Dospelý", team:null });
+      return waitFor(function(){ return ga.playerId; }).then(function(){
+        ea.startGame();
+        return waitFor(function(){ return ea.state().phase==="playing"; }, 8000);
+      }).then(function(){
+        check("nedetské kolo nie je detské", ea.state().kidsRound===false);
+        ga.options=null;
+        ga.send({ type:"buzz", key:ea.state().songKey });
+        return waitFor(function(){ return ga.options; });
+      }).then(function(){
+        check("nedetské kolo má naďalej 4 textové možnosti",
+          ga.options.options.length===4 && !ga.options.kids &&
+          ga.options.answerMs===fast.answerMs);
+        ea.close();
+      });
+    }).then(function(){
+      /* vykreslenie: 2 obrovské obrázkové gombíky + ochranná lehota */
+      var sent=[];
+      S.role="guest"; S.joined=true; S.myId="p2"; S.answering=false;
+      S.optionsKey=null; S.optionsShownAt=0;
+      S.roomId="kidsroom"; S.token="token-kids-ui";
+      S.channel={ topics:{ host:"ps3/v1/x/h" },
+        encode:function(obj){ return Promise.resolve(JSON.stringify(obj)); } };
+      S.mqtt={ isOpen:function(){ return true; },
+        publish:function(topic,payload){ sent.push(JSON.parse(payload).m); } };
+      S.options={ type:"options", key:"0:0:kids", kids:true,
+        options:["Paci Pac – Traktor","Paci Pac – Slon"],
+        motifs:["tractor","elephant"], answerMs:15000, answerMsLeft:15000 };
+      S.state={ type:"state", phase:"buzzed", mode:"free",
+        categories:["custom-kids-test"], songCount:10, hostName:"Host",
+        roundIndex:0, totalSongs:10, categoryName:"Detská hudba",
+        songKey:"0:0:kids", elapsedBaseMs:1000, startAtMs:null,
+        playingSinceMs:null, hostNowMs:Date.now(), kidsRound:true,
+        answerMsTotal:15000,
+        buzzedBy:"Dieťa", buzzedById:"p2", answerMsLeft:15000,
+        teamScores:[0,0], reveal:null, ranking:null,
+        players:[
+          { id:"p1", name:"Host", team:null, isHost:true, score:0,
+            correct:0, wrong:0, connected:true, lobbyReady:true,
+            audioReady:true, audioError:null, buzzed:false },
+          { id:"p2", name:"Dieťa", team:null, isHost:false, score:0,
+            correct:0, wrong:0, connected:true, lobbyReady:true,
+            audioReady:true, audioError:null, buzzed:true } ] };
+      S.renderSig=null; S.lastPhaseRendered=null;
+      renderRoom(true);
+      var kopts=document.querySelectorAll(".kids-option");
+      check("detské možnosti sa vykreslia ako 2 veľké obrázky",
+        kopts.length===2 &&
+        kopts[0].querySelector("svg") && kopts[1].querySelector("svg") &&
+        app.innerHTML.indexOf("Ťukni na obrázok pesničky!")>=0);
+      check("detské obrázky sú v ochrannom okne neaktívne (ghost click)",
+        kopts[0].disabled && !!document.querySelector(".options.kids.guarded"));
+      kopts[0].dispatchEvent(new MouseEvent("click",{ bubbles:true }));
+      check("ghost click na detský obrázok neodošle odpoveď",
+        sent.length===0 && !S.answering);
+      return new Promise(function(r){ setTimeout(r, ANSWER_GUARD_MS+150); })
+        .then(function(){
+          var k2=document.querySelectorAll(".kids-option");
+          check("po ochrannom okne sú detské obrázky aktívne",
+            !k2[0].disabled && !document.querySelector(".options.guarded"));
+          k2[1].dispatchEvent(new MouseEvent("pointerdown",{ bubbles:true }));
+          k2[1].dispatchEvent(new MouseEvent("click",{ bubbles:true }));
+          return new Promise(function(r){ setTimeout(r,60); });
+        }).then(function(){
+          check("ťuknutie na detský obrázok odošle odpoveď raz",
+            sent.length===1 && sent[0].type==="answer" && sent[0].optionIndex===1);
+          S.channel=null;
+          clearTimeout(S.optionsGuardTimer); clearInterval(S.tickTimer);
+          S.role=null; S.state=null; S.options=null; S.optionsKey=null;
+          S.mqtt=null; S.joined=false; S.answering=false; S.renderSig=null;
+        });
     });
   });
 

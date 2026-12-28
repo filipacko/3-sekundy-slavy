@@ -329,6 +329,12 @@
   .editor-actions .btn{flex:1}
   .editor-actions .btn-cancel{flex:0 0 34%}
   .editor-spacer{height:104px}
+  /* Sólo režim (v16) */
+  .home-actions .btn{font-size:1.08rem;padding:16px 10px}
+  .solo-score{color:var(--amber)}
+  .solo-result-score{font-size:3rem;font-weight:900;color:var(--amber);
+    text-align:center;line-height:1.1;margin:6px 0}
+  #solo-giveup-btn{max-width:320px;margin:0 auto}
 </style>
 </head>
 <body>
@@ -364,7 +370,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
    začiatku pesničky.
    ============================================================ */
 
-var GAME_VERSION = "v15 · 28. 12. 2026";
+var GAME_VERSION = "v16 · 28. 12. 2026";
 /* Verzia protokolu miestnosti. Nesie ju pozvánka (&p=), hello/join
    aj odpovede hostiteľa. Hosť so staršou stránkou z cache dostane
    jasnú hlášku a obnovenie stránky, nie tiché zlyhanie. Protokol 2
@@ -2157,6 +2163,7 @@ function createHostEngine(opts){
   function publicState(){
     var st = {
       type:"state", proto:PROTOCOL, phase:phase, paused:paused, mode:config.mode,
+      solo:!!config.solo,
       categories:config.categories, categoryNames:categoryNames,
       categoryCounts:categoryCounts,
       maxPlayers:timing.maxPlayers, songCount:config.songCount,
@@ -2177,7 +2184,8 @@ function createHostEngine(opts){
       teamScores: teamScores(),
       players: players.map(function(p){
         return { id:p.id, name:p.name, team:p.team, isHost:p.isHost, score:p.score,
-          correct:p.correct, wrong:p.wrong, connected:p.connected, lobbyReady:p.lobbyReady,
+          correct:p.correct, wrong:p.wrong, streak:p.streak, bestStreak:p.bestStreak,
+          connected:p.connected, lobbyReady:p.lobbyReady,
           audioReady: !!(round && p.audioReadyKey===round.key),
           audioError: (round && p.audioErrorKey===round.key) ? p.audioError : null,
           buzzed: !!(round && round.buzzedKeys.indexOf(buzzKey(p))>=0) };
@@ -2257,6 +2265,7 @@ function createHostEngine(opts){
       return "Vybrané okruhy majú spolu len "+pool().length
         +" hrateľných pesničiek, na hru treba aspoň "+MIN_CUSTOM_TRACKS
         +" v okruhu – chýba ešte "+(MIN_CUSTOM_TRACKS-pool().length)+".";
+    if (config.solo) return null; /* sólo: jeden hráč, žiadna miestnosť */
     var t0=players.filter(function(p){return p.team===0;}).length;
     var t1=players.filter(function(p){return p.team===1;}).length;
     if (config.mode==="free"){
@@ -2472,7 +2481,8 @@ function createHostEngine(opts){
   function finishSongNobody(){
     clearTimers(); activeBuzz=null;
     elapsedBaseMs = elapsedNowMs(); playingSinceMs=null;
-    revealInfo = revealData(null, 0, "Nikto neuhádol.");
+    revealInfo = revealData(null, 0, config.solo
+      ? "Nezabzučal si – pesnička je odhalená bez bodov." : "Nikto neuhádol.");
     phase="reveal"; broadcastState();
   }
   function allConnectedBuzzed(){
@@ -2491,7 +2501,8 @@ function createHostEngine(opts){
     activeBuzz=null;
     if (allConnectedBuzzed()){
       clearTimers(); playingSinceMs=null;
-      revealInfo = revealData(null, 0, note+" Už bzučali všetci.");
+      revealInfo = revealData(null, 0,
+        config.solo ? note : note+" Už bzučali všetci.");
       phase="reveal"; broadcastState();
     } else {
       if (opts.onNotice) opts.onNotice(note);
@@ -2518,7 +2529,9 @@ function createHostEngine(opts){
     broadcastState();
     later(roundAnswerMs(), function(){
       if (!paused && phase==="buzzed" && activeBuzz && activeBuzz.playerId===p.id)
-        buzzFail(p, p.name+" nestihol odpovedať (−"+roundWrongPenalty()+").", true);
+        buzzFail(p, config.solo
+          ? "Nestihol si odpovedať (−"+roundWrongPenalty()+")."
+          : p.name+" nestihol odpovedať (−"+roundWrongPenalty()+").", true);
     });
   }
   function handleAnswer(p, msg){
@@ -2534,8 +2547,21 @@ function createHostEngine(opts){
       revealInfo = revealData(p, pts, null);
       activeBuzz=null; phase="reveal"; broadcastState();
     } else {
-      buzzFail(p, p.name+" odpovedal zle (−"+roundWrongPenalty()+").");
+      buzzFail(p, config.solo
+        ? "Zlá odpoveď (−"+roundWrongPenalty()+")."
+        : p.name+" odpovedal zle (−"+roundWrongPenalty()+").");
     }
+  }
+  function handleGiveUp(p, msg){
+    /* Sólo „Neviem“: pesnička sa odhalí za 0 bodov, séria padá.
+       Funguje počas hrania aj po zabzučaní (VIEM TO!). */
+    if (paused || !round || msg.key!==round.key) return;
+    if (phase!=="playing" && phase!=="buzzed") return;
+    clearTimers(); activeBuzz=null;
+    elapsedBaseMs=elapsedNowMs(); playingSinceMs=null;
+    p.streak=0;
+    revealInfo=revealData(null, 0, "Neviem – pesnička je odhalená bez bodov.");
+    phase="reveal"; broadcastState();
   }
   function handleReady(p, msg){
     if (!round || msg.key!==round.key) return;
@@ -2729,6 +2755,7 @@ function createHostEngine(opts){
     handleGuestMessage:handleGuestMessage, disconnect:disconnect,
     hostBuzz:function(key){ handleBuzz(hostPlayer,{key:key}); },
     hostAnswer:function(key,idx){ handleAnswer(hostPlayer,{key:key,optionIndex:idx}); },
+    hostGiveUp:function(key){ handleGiveUp(hostPlayer,{key:key}); },
     hostReady:function(key,ok,error){ handleReady(hostPlayer,{key:key,ok:ok,error:error}); },
     startGame:startGame, nextSong:nextSong, backToLobby:backToLobby, close:close,
     pauseGame:pauseGame, resumeGame:resumeGame, skipSong:skipSong,
@@ -2948,7 +2975,7 @@ function createAudioCtl(el, hooks){
 /* ================= UI + MQTT transport ================= */
 var app = $("#app");
 var S = {
-  role:null, mqtt:null, roomId:null, engine:null,
+  role:null, mqtt:null, roomId:null, engine:null, solo:false,
   brokerIdx:null, preferredBroker:0, tokenByPlayerId:{},
   /* transport: endpoint = {kind:"server"} | {kind:"mqtt",brokerIdx}.
      Primárny je vlastný server miestností, verejné MQTT brokery sú
@@ -3171,7 +3198,9 @@ function celebrateWrong(ev){
     '<div class="big-check">✕</div>'
     +'<div class="who">'+esc(ev.name)+(ev.timeout?" nestihol/a odpovedať":" neuhádol/a")+'</div>'
     +'<div class="points">'+ev.points+' bodov</div>'
-    +'<div class="song"><span class="sub">Pesnička hrá ďalej pre ostatných.</span></div>',
+    +'<div class="song"><span class="sub">'
+    +(S.solo ? "Pesnička sa odhalí." : "Pesnička hrá ďalej pre ostatných.")
+    +'</span></div>',
     true, 2600);
   document.body.classList.remove("shake");
   void document.body.offsetWidth; /* reštart animácie otrasu */
@@ -3244,6 +3273,13 @@ function closeConfirm(){
     if (action) action();
   });
 })();
+function requestLeaveSolo(){
+  askConfirm("Naozaj ukončiť sólo hru?",
+    "Rozohraná sólo hra aj tvoje body sa stratia.",
+    "Áno, ukončiť",
+    function(){ S.allowLeave=true; goHome(); },
+    "Zostať v hre");
+}
 function requestLeaveRoom(){
   var phase=S.state?S.state.phase:null;
   var inGame=phase && phase!=="lobby" && phase!=="finished";
@@ -3291,7 +3327,8 @@ window.addEventListener("popstate", function(){
   if (S.allowLeave || !inRoom()) return;
   /* Späť počas miestnosti/hry: zadrž hráča a opýtaj sa */
   try{ history.pushState({ psRoomGuard:true }, ""); }catch(e){}
-  if (S.role==="host") requestCloseRoom(); else requestLeaveRoom();
+  if (S.solo) requestLeaveSolo();
+  else if (S.role==="host") requestCloseRoom(); else requestLeaveRoom();
 });
 
 /* Kanonická verejná adresa hry. Pozvánka, QR kód, kopírovanie aj
@@ -3303,7 +3340,7 @@ window.addEventListener("popstate", function(){
    pevná verejná adresa, bez ohľadu na to, kde je hra otvorená. */
 var PUBLIC_ORIGIN = "https://filipacko.github.io";
 var PUBLIC_BASE = PUBLIC_ORIGIN+"/3-sekundy-slavy/";
-var PUBLIC_GAME_URL = PUBLIC_BASE+"?v=15";
+var PUBLIC_GAME_URL = PUBLIC_BASE+"?v=16";
 function isPublicOrigin(origin){
   var o = (origin===undefined)
     ? (function(){ try{ return location.origin||""; }catch(e){ return ""; } })()
@@ -3321,10 +3358,10 @@ function publicGameWarningHtml(id){
     +'Otvor verejnú hru a miestnosť vytvor tam – hostia sa potom pripoja cez QR kód alebo odkaz. '
     +'Vlastné okruhy uložené v tejto kópii sa na verejnej adrese nemusia ukázať.'
     +'<div style="height:12px"></div>'
-    +'<a class="btn btn-green" id="'+id+'-btn" href="'+PUBLIC_GAME_URL+'" target="_blank" rel="noopener">Otvoriť verejnú hru (v15)</a>'
+    +'<a class="btn btn-green" id="'+id+'-btn" href="'+PUBLIC_GAME_URL+'" target="_blank" rel="noopener">Otvoriť verejnú hru (v16)</a>'
     +'<p class="small" style="margin:10px 0 0;word-break:break-all;color:inherit;opacity:.85">'+PUBLIC_GAME_URL+'</p></div>';
 }
-/* Pozvánka pre hostí: ?v=15 je cache-bust (hosť so starou stránkou
+/* Pozvánka pre hostí: ?v=16 je cache-bust (hosť so starou stránkou
    v cache si vynúti načítanie aktuálnej), &p= je verzia protokolu,
    &t=s vlastný server / &t=m&b=N záložný MQTT broker, na ktorom
    hostiteľ práve je. Staré odkazy (#room=…&b=N) fungujú ďalej.
@@ -3332,7 +3369,7 @@ function publicGameWarningHtml(id){
 function inviteUrlFor(roomId, brokerIdx, transport){
   var hash="#room="+roomId+"&p="+PROTOCOL
     +(transport==="server" ? "&t=s" : "&t=m&b="+(brokerIdx||0));
-  return PUBLIC_BASE+"?v=15"+hash;
+  return PUBLIC_BASE+"?v=16"+hash;
 }
 function endpointKey(ep){
   if (!ep) return "-";
@@ -3854,6 +3891,43 @@ function transportClientFactory(ep, opts){
   return createMqttClient(opts);
 }
 
+/* ---------- sólo režim (v16) ----------
+   Ten istý engine ako párty, ale beží len v tomto telefóne:
+   žiadna miestnosť, žiadny server miestností, žiadny druhý
+   telefón. Transport je prázdny (send/broadcast nikam nevedú),
+   ukážka hrá priamo tu. Funguje aj keď je server nedostupný
+   a aj mimo verejnej adresy. */
+var soloTestHooks=null; /* len selftest: fake ukážka + rýchle časy */
+function startSoloGame(config){
+  stopSession();
+  ++S.gen;
+  S.solo=true; S.role="host"; S.joined=true; S.options=null;
+  S.state=null; S.renderSig=null; S.inviteUrl=null; S.endpoint=null;
+  S.roomId=null; S.hostConfig=config; S.answering=false;
+  hideBanner();
+  try{
+    S.engine=createHostEngine({
+      config:config, hostToken:"solo-"+randHex(8),
+      timing:(soloTestHooks && soloTestHooks.timing) || undefined,
+      fetchPreview:(soloTestHooks && soloTestHooks.fetchPreview) || fetchPreviewUrl,
+      send:function(){}, broadcast:function(){},
+      onState:function(st){ onState(st); },
+      onSong:function(msg){ audio.preload(msg.key, msg.url); },
+      onOptions:function(msg){ S.options=msg; S.answering=false; renderRoom(true); },
+      onNotice:function(text){ toast(text); },
+      onEvent:function(msg){ handleGameEvent(msg); }
+    });
+  }catch(e){
+    renderHome("Sólo hru sa nepodarilo pripraviť. Skús to znova.");
+    return false;
+  }
+  S.myId=S.engine.hostPlayer.id;
+  var err=S.engine.startGame();
+  if (err){ renderHome(err); return false; }
+  requestWakeLock();
+  return true;
+}
+
 /* ---------- domovská obrazovka (vytvorenie miestnosti) ---------- */
 var homeSel = { categories:["sk-klasiky","cs-hity"], mode:"free", songCount:10 };
 function categoryCount(id){
@@ -3907,7 +3981,7 @@ function renderHome(errorText){
   }).join("");
   app.innerHTML =
     '<h1>3 sekundy <span class="accent">slávy</span></h1>'
-    + '<p class="muted">Párty hra s bzučiakmi na telefónoch. Vytvor miestnosť, pošli hosťom odkaz alebo ukáž QR kód – otvoria ho v prehliadači, zadajú meno a hrajú. Bez účtu, bez kódu miestnosti.</p>'
+    + '<p class="muted">Hádaj pesničky z ukážky. Sám na jednom telefóne tlačidlom Hrať sólo, alebo párty s bzučiakmi: vytvor miestnosť, pošli hosťom odkaz alebo ukáž QR kód – otvoria ho v prehliadači, zadajú meno a hrajú. Bez účtu, bez kódu miestnosti.</p>'
     + '<p class="version-line">Verzia hry: '+GAME_VERSION+' · ak tu vidíš staršiu verziu, zatvor tab a otvor odkaz znova.</p>'
     + (createBlocked ? publicGameWarningHtml("public-game-warning") : '')
     + (errorText ? '<div class="err">'+esc(errorText)+'</div>' : '')
@@ -3915,7 +3989,7 @@ function renderHome(errorText){
         ? '<button class="btn btn-green" id="create-retry-btn">Skúsiť znova</button><div style="height:14px"></div>'
         : '')
     + '<div class="card">'
-    +   '<label class="fld" for="host-name">Tvoje meno (hostiteľ)</label>'
+    +   '<label class="fld" for="host-name">Tvoje meno</label>'
     +   '<input type="text" id="host-name" maxlength="20" autocomplete="name" placeholder="napr. Filip" value="'+esc(savedName)+'">'
     +   '<label class="fld">Kategórie (dajú sa kombinovať)</label>'
     +   '<div class="chips" id="cat-chips">'+chips+'</div>'
@@ -3926,8 +4000,12 @@ function renderHome(errorText){
     +   '<label class="fld">Počet pesničiek</label>'
     +   '<div class="seg" id="count-seg">'+counts+'</div>'
     +   '<div style="height:18px"></div>'
-    +   '<button class="btn btn-green" id="create-btn"'+(createBlocked?' disabled':'')+'>Vytvoriť miestnosť</button>'
-    +   (createBlocked ? '<p class="muted small">Vytvorenie miestnosti je tu zablokované – použi tlačidlo na verejnú hru vyššie.</p>' : '')
+    +   '<div class="btn-row home-actions">'
+    +   '<button class="btn btn-green" id="solo-btn">▶ Hrať sólo</button>'
+    +   '<button class="btn btn-ghost" id="create-btn"'+(createBlocked?' disabled':'')+'>Vytvoriť miestnosť</button>'
+    +   '</div>'
+    +   '<p class="muted small">Sólo hráš sám na tomto telefóne, bez miestnosti a bez servera – použijú sa práve vybraté okruhy a počet pesničiek vyššie. Vytvorenie miestnosti je párty pre viacerých hráčov.</p>'
+    +   (createBlocked ? '<p class="muted small">Vytvorenie miestnosti je tu zablokované – použi tlačidlo na verejnú hru vyššie. Sólo hra funguje aj v tejto kópii.</p>' : '')
     +   '<p class="muted small">Miestnosť beží v tvojom prehliadači – nechaj túto stránku otvorenú počas celej hry. Hrá 30-sekundová ukážka priamo v telefóne každého hráča, bez Spotify. Výstrih je pevný od poskytovateľa a nemusí začínať od začiatku pesničky.</p>'
     + '</div>'
     + '<div class="card"><h2>Moje okruhy pesničiek</h2>'
@@ -4038,6 +4116,27 @@ function renderHome(errorText){
                    return cats.indexOf(c.id)>=0;
                  }),
                  mode:homeSel.mode, songCount:homeSel.songCount }, null);
+  });
+  $("#solo-btn").addEventListener("click", function(){
+    if (!homeSel.categories.length){ toast("Vyber aspoň jednu kategóriu."); return; }
+    var small=circlesBelowMinimum(homeSel.categories);
+    if (small.length){ renderHome(belowMinimumText(small)); return; }
+    var name=$("#host-name").value.trim();
+    if (name){
+      try{ localStorage.setItem("ps-name", name); }catch(e){}
+      S.lastHostName=name;
+    }
+    audio.unlock();
+    var cats=homeSel.categories.filter(function(id){
+      var cc=customCategoryById(id);
+      return CATEGORIES.some(function(c){ return c.id===id; }) ||
+        (!!cc && cc.tracks.length>=MIN_CUSTOM_TRACKS);
+    });
+    startSoloGame({ hostName:name||"Ty", categories:cats,
+      customCategories:loadCustomCategories().filter(function(c){
+        return cats.indexOf(c.id)>=0;
+      }),
+      mode:"free", songCount:homeSel.songCount, solo:true });
   });
 }
 
@@ -5886,7 +5985,7 @@ function renderJoinError(text, kind){
 function reloadFreshPage(){
   /* Aj obnovenie ide na kanonickú verejnú adresu, nie na kópiu,
      v ktorej je stránka práve otvorená. */
-  location.assign(PUBLIC_BASE+"?v=15&cb="+Date.now()+location.hash);
+  location.assign(PUBLIC_BASE+"?v=16&cb="+Date.now()+location.hash);
 }
 function renderReconnecting(){
   if (S.state){ showBanner("Pripojenie sa obnovuje…"); S.view="room"; return; }
@@ -6030,7 +6129,21 @@ function renderQr(){
     wrap.innerHTML='<p style="color:#111;text-align:center;font-weight:700">QR kód sa nepodarilo vytvoriť.<br>Pošli hosťom odkaz nižšie.</p>';
   }
 }
+function soloScoreHtml(st){
+  var my=me(); if (!my) return "";
+  return '<p class="status-line solo-score">Skóre: '+my.score+' bodov'
+    +' · Séria: '+(my.streak||0)
+    +' · Uhádnuté: '+my.correct+'</p>';
+}
+function soloVerdict(correct, total){
+  var ratio=total ? correct/total : 0;
+  if (ratio>=0.8) return "Výborné ucho – takmer všetko si spoznal/a hneď!";
+  if (ratio>=0.5) return "Slušný výkon, väčšinu pesničiek máš v uchu.";
+  if (ratio>=0.3) return "Dobrý základ – pár pesničiek ťa ešte prekvapilo.";
+  return "Ťažký výber – skús iný okruh a uvidíš, pôjde to lepšie.";
+}
 function scoreboardHtml(st){
+  if (S.solo) return soloScoreHtml(st);
   var sorted=st.players.slice().sort(function(a,b){ return b.score-a.score; });
   var head="";
   if (st.mode!=="free")
@@ -6053,7 +6166,7 @@ function roomRenderSig(st){
   });
   return JSON.stringify([copy, S.options, S.myId, S.role,
     audio.isMuted(), S.vibrateOn, S.showInvite, S.startArmed, S.answering,
-    S.hostControlsOpen, S.inviteUrl, S.inviteChanged, endpointKey(S.endpoint)]);
+    S.hostControlsOpen, S.inviteUrl, S.inviteChanged, endpointKey(S.endpoint), S.solo]);
 }
 function renderRoom(force){
   var st=S.state; if(!st) return;
@@ -6077,21 +6190,26 @@ function renderRoom(force){
   S.lastPhaseRendered=st.phase;
   var my=me();
   var isHost=S.role==="host";
+  var solo=!!S.solo;
   var html='<div class="topbar"><div class="grow">'
-    +'<div style="font-weight:900;font-size:1.05rem">'+esc(MODES[st.mode].name)
+    +'<div style="font-weight:900;font-size:1.05rem">'+(solo?"Sólo hra":esc(MODES[st.mode].name))
     +(st.phase!=="lobby" && st.phase!=="finished" ? ' · pesnička '+(st.roundIndex+1)+'/'+st.totalSongs : '')
     +'</div><div class="muted small">'+esc(st.categories.map(function(id){
         return categoryLabelFor(st.categoryNames,st.categoryCounts,id); }).join(", "))
     +' · '+GAME_VERSION+'</div></div>'
-    +(isHost?'<button class="icon-btn" id="invite-toggle">Pozvať</button>':'')
+    +(isHost && !solo?'<button class="icon-btn" id="invite-toggle">Pozvať</button>':'')
     +'<button class="icon-btn" id="vibrate-btn" aria-label="Vibrácie pri odpovediach" '
     +'style="opacity:'+(S.vibrateOn?"1":".35")+'">📳</button>'
     +'<button class="icon-btn" id="mute-btn" aria-label="Stlmiť zvuk na tomto zariadení">'+(audio.isMuted()?"🔇":"🔊")+'</button>'
     +'</div>';
 
-  if (isHost && (st.phase==="lobby" || S.showInvite)) html+=inviteHtml();
+  if (isHost && !solo && (st.phase==="lobby" || S.showInvite)) html+=inviteHtml();
 
-  if (st.phase==="lobby"){
+  if (st.phase==="lobby" && solo){
+    html+='<div class="card" style="text-align:center"><div class="spinner"></div>'
+      +'<p class="status-line">Pripravujem sólo hru…</p></div>';
+  }
+  else if (st.phase==="lobby"){
     html+='<div class="card"><h2>Miestnosť hostiteľa '+esc(st.hostName)+'</h2>'
       +(st.mode==="free"
         ? '<p class="status-line" style="margin-top:0">Hráči: '+st.players.length+' / '
@@ -6119,6 +6237,18 @@ function renderRoom(force){
         +'<div class="leave-wrap"><button class="leave-link" id="leave-btn">Opustiť miestnosť</button></div>';
     }
   }
+  else if (st.phase==="finished" && solo){
+    var totalSongs=st.totalSongs||0;
+    html+='<div class="card"><h2 style="text-align:center">Výsledok sólo hry</h2>'
+      +'<div class="solo-result-score">'+(my?my.score:0)+' bodov</div>'
+      +'<p class="status-line">Uhádnuté: '+(my?my.correct:0)+' z '+totalSongs+'</p>'
+      +'<p class="status-line" style="margin-top:0">Najdlhšia séria: '+(my?(my.bestStreak||0):0)+'</p>'
+      +'<p class="muted" style="text-align:center">'+esc(soloVerdict(my?my.correct:0,totalSongs))+'</p>'
+      +'</div>'
+      +'<button class="btn btn-green" id="solo-again-btn">Hrať znova</button>'
+      +'<div style="height:10px"></div>'
+      +'<button class="btn btn-ghost" id="solo-home-btn">Domov</button>';
+  }
   else if (st.phase==="finished"){
     html+='<div class="card"><h2 style="text-align:center">Výsledky</h2>'
       +(st.ranking||[]).map(function(r){
@@ -6145,26 +6275,34 @@ function renderRoom(force){
       html+='<div class="paused-banner">⏸ Pauza – hostiteľ pozastavil hru.'
         +'<div class="small" style="font-weight:700">Pesnička aj čas stoja, pokračuje sa odpočtom.</div></div>';
     if (st.phase==="loading"){
-      html+='<div class="spinner"></div><p class="status-line">Načítava sa pesnička do všetkých telefónov…</p>'
-        +playersHtml(st,true);
+      html+='<div class="spinner"></div><p class="status-line">'
+        +(solo?"Načítava sa pesnička…":"Načítava sa pesnička do všetkých telefónov…")+'</p>'
+        +(solo?scoreboardHtml(st):playersHtml(st,true));
     }
     else if (st.phase==="countdown"){
-      html+='<p class="status-line">'+(st.elapsedBaseMs>0?"Pokračujeme pre ostatných…":"Priprav sa, pesnička hrá všetkým naraz…")+'</p>'
+      html+='<p class="status-line">'+(st.elapsedBaseMs>0?"Pokračujeme pre ostatných…"
+        :(solo?"Priprav sa, pesnička hrá…":"Priprav sa, pesnička hrá všetkým naraz…"))+'</p>'
         +'<div class="countdown" id="countdown-num">3</div>'
         +scoreboardHtml(st);
     }
     else if (st.phase==="playing"){
       var canBuzz = my && my.audioReady && !my.buzzed && !st.paused;
-      var buzzLabel = st.paused ? "Pauza" : !my ? "BZUČ" : my.buzzed ? "Už si bzučal" : (!my.audioReady ? "Načítava sa zvuk…" : "BZUČ");
+      var buzzWord = solo ? "VIEM TO!" : "BZUČ";
+      var buzzLabel = st.paused ? "Pauza" : !my ? buzzWord : my.buzzed ? "Už si bzučal" : (!my.audioReady ? "Načítava sa zvuk…" : buzzWord);
       html+='<p class="status-line">'
-        +(st.kidsRound
-          ? 'Detské kolo: kto prvý zabzučí, vyberá z 2 veľkých obrázkov. Na odpoveď je '+(KIDS_ANSWER_MS/1000)+' sekúnd, zlá odpoveď = −50.'
-          : 'Kto prvý zabzučí, odpovedá. Správna odpoveď do 3 s = 1000 bodov, zlá = −150.')
+        +(solo
+          ? (st.kidsRound
+            ? 'Detské kolo: keď pesničku spoznáš, ťukni VIEM TO! a vyber z 2 veľkých obrázkov. Na odpoveď je '+(KIDS_ANSWER_MS/1000)+' sekúnd, zlá odpoveď = −50.'
+            : 'Keď pesničku spoznáš, ťukni VIEM TO! Správna odpoveď do 3 s = 1000 bodov, zlá = −150, Neviem = 0.')
+          : (st.kidsRound
+            ? 'Detské kolo: kto prvý zabzučí, vyberá z 2 veľkých obrázkov. Na odpoveď je '+(KIDS_ANSWER_MS/1000)+' sekúnd, zlá odpoveď = −50.'
+            : 'Kto prvý zabzučí, odpovedá. Správna odpoveď do 3 s = 1000 bodov, zlá = −150.'))
         +'</p>'
         +'<div class="progress"><div id="prog-fill"></div></div>'
         +'<div class="elapsed" id="elapsed-line">0,0 s / 30 s</div>'
         +'<button id="buzz-btn" '+(canBuzz?"":"disabled")+'>'+buzzLabel+'</button>'
-        +scoreboardHtml(st);
+        +scoreboardHtml(st)
+        +(solo?'<div style="height:14px"></div><button class="btn btn-ghost" id="solo-giveup-btn">Neviem</button>':'');
     }
     else if (st.phase==="buzzed"){
       var iAnswer = st.buzzedById===S.myId && S.options;
@@ -6213,6 +6351,10 @@ function renderRoom(force){
               }).join("")
             +'</div>';
         }
+        if (solo)
+          html+='<div style="height:6px"></div>'
+            +'<button class="btn btn-ghost" id="solo-giveup-btn">Neviem</button>'
+            +scoreboardHtml(st);
       } else {
         html+='<p class="status-line">'+esc(st.buzzedBy||"Hráč")+' bzučal a odpovedá…</p>'
           +scoreboardHtml(st);
@@ -6222,7 +6364,7 @@ function renderRoom(force){
       var r=st.reveal;
       html+='<div class="card reveal">'
         +(r.winnerName
-          ? '<div class="winner-line">🎉 '+esc(r.winnerName)+' uhádol/a!</div>'
+          ? '<div class="winner-line">🎉 '+(solo?"Uhádol si!":esc(r.winnerName)+" uhádol/a!")+'</div>'
             +'<div class="winner-pts">+'+r.points+' bodov</div>'
           : (r.note?'<p class="muted" style="font-weight:700;font-size:1.1rem">'+esc(r.note)+'</p>':''))
         +(r.kids && r.motif
@@ -6234,11 +6376,11 @@ function renderRoom(force){
       if (isHost){
         var last=st.roundIndex+1>=st.totalSongs;
         /* odhalenie nech je viditeľné aspoň pár sekúnd */
-        var revealWait=Math.max(0, 3000-(Date.now()-(S.revealAt||0)));
+        var revealWait=solo?0:Math.max(0, 3000-(Date.now()-(S.revealAt||0)));
         html+='<div style="height:14px"></div><button class="btn btn-green" id="next-btn" '
           +(revealWait>0?"disabled":"")+'>'
           +(revealWait>0 ? "Ďalšia pesnička o chvíľu…"
-            : (last?"Zobraziť výsledky":"Ďalšia pesnička"))+'</button>';
+            : (last?(solo?"Zobraziť výsledok":"Zobraziť výsledky"):"Ďalšia pesnička"))+'</button>';
       } else {
         html+='<p class="muted" style="text-align:center">Čaká sa na hostiteľa…</p>';
       }
@@ -6250,7 +6392,7 @@ function renderRoom(force){
        vyžadujú potvrdenie. Odchod/zavretie miestnosti sa počas
        prehrávania a odpovedania vôbec nezobrazuje (v ostatných
        fázach je s potvrdením a ochrannou lehotou). */
-    if (isHost && ["loading","countdown","playing","buzzed"].indexOf(st.phase)>=0){
+    if (isHost && !solo && ["loading","countdown","playing","buzzed"].indexOf(st.phase)>=0){
       html+='<div class="host-controls-wrap">'
         +'<button type="button" class="host-controls-toggle" id="host-controls-toggle">'
         +(S.hostControlsOpen?"Skryť ovládanie hostiteľa":"Ovládanie hostiteľa")+'</button></div>';
@@ -6262,7 +6404,9 @@ function renderRoom(force){
           +'<p class="muted small" style="text-align:center">Pauza zastaví pesničku aj čas všetkým. '
           +'Preskočenie odhalí pesničku bez bodov a výmena nahradí nefunkčnú ukážku inou – obe sa najprv opýtajú.</p>';
     }
-    if (st.phase!=="playing" && st.phase!=="buzzed"){
+    if (solo){
+      html+='<div class="leave-wrap"><button class="leave-link" id="solo-leave-btn">Ukončiť sólo hru</button></div>';
+    } else if (st.phase!=="playing" && st.phase!=="buzzed"){
       if (isHost)
         html+='<div class="leave-wrap"><button class="leave-link" id="close-btn">Zavrieť miestnosť</button></div>';
       else
@@ -6395,6 +6539,15 @@ function bindRoomButtons(){
      odchod aj zatvorenie len cez potvrdenie. */
   on("#close-btn", function(){ requestCloseRoom(); });
   on("#leave-btn", function(){ requestLeaveRoom(); });
+  on("#solo-giveup-btn", function(){
+    if (S.engine && S.state) S.engine.hostGiveUp(S.state.songKey);
+  });
+  on("#solo-leave-btn", function(){ requestLeaveSolo(); });
+  on("#solo-again-btn", function(){
+    if (!S.engine) return;
+    var err=S.engine.startGame(); if (err) toast(err);
+  });
+  on("#solo-home-btn", function(){ S.allowLeave=true; goHome(); });
   var buzz=$("#buzz-btn");
   if (buzz){
     buzz.addEventListener("pointerdown", function(e){
@@ -6497,6 +6650,8 @@ function stopSession(){
   audio.stop(); hideBanner();
   if (S.mqtt){ try{ S.mqtt.close(); }catch(e){} }
   if (S.wakeLock){ try{ S.wakeLock.release(); }catch(e){} S.wakeLock=null; }
+  if (S.solo && S.engine){ try{ S.engine.close(); }catch(e){} }
+  S.solo=false;
   S.mqtt=null; S.engine=null; S.tokenByPlayerId={}; S.channel=null;
   S.role=null; S.state=null; S.options=null; S.joined=false; S.showInvite=false;
   S.reconnecting=false; S.renderSig=null; S.connectingText=null;
@@ -6534,7 +6689,7 @@ window.addEventListener("online", function(){
   if (S.role==="host" && S.hostKick) S.hostKick();
 });
 window.addEventListener("offline", function(){
-  if (S.role) showBanner("Bez internetu… hra čaká na návrat pripojenia.");
+  if (S.role && !S.solo) showBanner("Bez internetu… hra čaká na návrat pripojenia.");
 });
 </script>
 <script>
@@ -6611,23 +6766,23 @@ function runSelftest(){
   check("detský čas je jedna konštanta 15 s (engine aj popisy)",
     KIDS_ANSWER_MS===15000 && TIMING.kidsAnswerMs===15000);
   check("odkaz pre hostí nesie cache-bust, protokol aj broker",
-    /\?v=15#room=ps3-test&p=2&t=m&b=1$/.test(inviteUrlFor("ps3-test",1,"mqtt")));
+    /\?v=16#room=ps3-test&p=2&t=m&b=1$/.test(inviteUrlFor("ps3-test",1,"mqtt")));
   check("odkaz na vlastný server nesie &t=s",
-    /\?v=15#room=ps3-test&p=2&t=s$/.test(inviteUrlFor("ps3-test",null,"server")));
+    /\?v=16#room=ps3-test&p=2&t=s$/.test(inviteUrlFor("ps3-test",null,"server")));
   check("pozvánka je vždy kanonická verejná adresa, aj z cudzieho originu",
     inviteUrlFor("ps3-test",null,"server")===
-      "https://filipacko.github.io/3-sekundy-slavy/?v=15#room=ps3-test&p=2&t=s" &&
+      "https://filipacko.github.io/3-sekundy-slavy/?v=16#room=ps3-test&p=2&t=s" &&
     inviteUrlFor("ps3-test",1,"mqtt").indexOf(
-      "https://filipacko.github.io/3-sekundy-slavy/?v=15#room=")===0 &&
-    PUBLIC_GAME_URL==="https://filipacko.github.io/3-sekundy-slavy/?v=15");
+      "https://filipacko.github.io/3-sekundy-slavy/?v=16#room=")===0 &&
+    PUBLIC_GAME_URL==="https://filipacko.github.io/3-sekundy-slavy/?v=16");
   check("mimo verejného originu je vytvorenie miestnosti zablokované",
     canCreateRoomHere("https://nieco.metaaiivm.com")===false &&
     canCreateRoomHere("null")===false &&
     canCreateRoomHere("")===false &&
     canCreateRoomHere("https://filipacko.github.io")===true);
-  check("varovanie mimo verejnej adresy nesie tlačidlo na v15",
+  check("varovanie mimo verejnej adresy nesie tlačidlo na v16",
     publicGameWarningHtml("public-game-warning").indexOf(
-      'href="https://filipacko.github.io/3-sekundy-slavy/?v=15"')>=0);
+      'href="https://filipacko.github.io/3-sekundy-slavy/?v=16"')>=0);
   renderHome();
   check("domov: popis detského kola hovorí 15 sekúnd na odpoveď",
     app.innerHTML.indexOf("na odpoveď je 15 sekúnd")>=0);
@@ -7279,7 +7434,7 @@ function runSelftest(){
       check("prepnutie na záložný broker vytvorí miestnosť",
         !!S.engine && S.brokerIdx===1);
       check("pozvánka nesie cache-bust, protokol, broker a 128-bitové ID",
-        /^https:\/\/filipacko\.github\.io\/3-sekundy-slavy\/\?v=15#room=[0-9a-f]{32}&p=2&t=m&b=1$/.test(S.inviteUrl));
+        /^https:\/\/filipacko\.github\.io\/3-sekundy-slavy\/\?v=16#room=[0-9a-f]{32}&p=2&t=m&b=1$/.test(S.inviteUrl));
       check("QR kód sa vytvoril bez CDN",
         !!($("#qr-wrap") && $("#qr-wrap").innerHTML.indexOf("<svg")>=0));
       /* 4. výpadok brokera hostiteľa v lobby: banner, miestnosť
@@ -8615,6 +8770,166 @@ function runSelftest(){
     });
   });
 
+  step(function(){
+    /* Sólo režim (v16): štart bez miestnosti a bez servera,
+       správna/zlá odpoveď a body, Neviem počas hrania aj po
+       zabzučaní, detské sólo 2 obrázky, koniec a výsledok,
+       hra znova, odchod len s potvrdením. Ukážka je tichý
+       stereo WAV, takže audio element prejde cez canplay. */
+    function waitMs(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+    function tap(el){
+      el.dispatchEvent(new MouseEvent("pointerdown",{ bubbles:true }));
+      el.dispatchEvent(new MouseEvent("click",{ bubbles:true }));
+    }
+    function correctOptIdx(){
+      var d=S.engine._debug();
+      return d.round.optionIdxs.indexOf(d.round.trackIdx);
+    }
+    soloTestHooks={ timing:fast,
+      fetchPreview:function(){ return Promise.resolve(stereoWavUrl(0,0,440,1)); } };
+    homeSel.categories=["sk-klasiky"]; homeSel.songCount=10;
+    renderHome();
+    check("domov: jasné tlačidlo Hrať sólo vedľa vytvorenia miestnosti",
+      !!$("#solo-btn") && !!$("#create-btn"));
+    $("#solo-btn").dispatchEvent(new MouseEvent("click",{ bubbles:true }));
+    check("sólo štart bez miestnosti a bez servera",
+      S.solo===true && !!S.engine && !S.mqtt && !S.roomId);
+    return waitFor(function(){
+      return S.state && S.state.phase==="playing" &&
+        $("#buzz-btn") && !$("#buzz-btn").disabled;
+    },8000).then(function(){
+      check("sólo kolo: veľké VIEM TO! a tlačidlo Neviem",
+        $("#buzz-btn").textContent.indexOf("VIEM TO!")>=0 && !!$("#solo-giveup-btn"));
+      var playlist=S.engine._debug().playlist;
+      check("sólo playlist: 10 pesničiek bez opakovania",
+        playlist.length===10 && new Set(playlist).size===playlist.length);
+      $("#buzz-btn").dispatchEvent(new MouseEvent("pointerdown",{ bubbles:true }));
+      return waitFor(function(){
+        return S.state.phase==="buzzed" &&
+          document.querySelectorAll(".option").length===4;
+      });
+    }).then(function(){ return waitMs(950); }).then(function(){
+      tap(document.querySelectorAll(".option")[correctOptIdx()]);
+      return waitFor(function(){ return S.state.phase==="reveal"; });
+    }).then(function(){
+      check("sólo správna odpoveď: body, séria a priebežné skóre",
+        me().score>0 && me().correct===1 && me().streak===1 &&
+        app.innerHTML.indexOf("Skóre:")>=0);
+      return waitMs(900);
+    }).then(function(){
+      tap($("#next-btn"));
+      return waitFor(function(){
+        return S.state.phase==="playing" && S.state.roundIndex===1 &&
+          $("#buzz-btn") && !$("#buzz-btn").disabled;
+      },8000);
+    }).then(function(){
+      var before=me().score;
+      $("#buzz-btn").dispatchEvent(new MouseEvent("pointerdown",{ bubbles:true }));
+      return waitFor(function(){
+        return S.state.phase==="buzzed" &&
+          document.querySelectorAll(".option").length===4;
+      }).then(function(){ return waitMs(950); }).then(function(){
+        tap(document.querySelectorAll(".option")[(correctOptIdx()+1)%4]);
+        return waitFor(function(){ return S.state.phase==="reveal"; });
+      }).then(function(){
+        check("sólo zlá odpoveď: −150, séria padá, odhalenie",
+          me().score===before-150 && me().streak===0 &&
+          app.innerHTML.indexOf("Zlá odpoveď")>=0);
+      });
+    }).then(function(){ return waitMs(900); }).then(function(){
+      tap($("#next-btn"));
+      return waitFor(function(){
+        return S.state.phase==="playing" && S.state.roundIndex===2;
+      },8000);
+    }).then(function(){ return waitMs(900); }).then(function(){
+      var before=me().score;
+      tap($("#solo-giveup-btn"));
+      return waitFor(function(){ return S.state.phase==="reveal"; })
+        .then(function(){
+          check("sólo Neviem počas hrania: 0 bodov a odhalenie",
+            me().score===before && app.innerHTML.indexOf("Neviem")>=0);
+        });
+    }).then(function(){ return waitMs(900); }).then(function(){
+      tap($("#solo-leave-btn"));
+      check("sólo odchod sa najprv opýta",
+        !$("#confirm-overlay").classList.contains("hidden"));
+      return waitMs(750);
+    }).then(function(){
+      tap($("#confirm-stay"));
+      check("sólo: Zostať v hre hru nezruší",
+        S.solo===true && $("#confirm-overlay").classList.contains("hidden"));
+      return waitMs(900);
+    }).then(function(){
+      tap($("#solo-leave-btn"));
+      return waitMs(750);
+    }).then(function(){
+      tap($("#confirm-yes"));
+      check("sólo: potvrdený odchod vráti domov",
+        S.solo===false && !!$("#solo-btn"));
+      /* detské sólo + koniec + výsledok + hra znova */
+      startSoloGame({ hostName:"Ty", categories:["detske-pesnicky"],
+        customCategories:[], mode:"free", songCount:2, solo:true });
+      return waitFor(function(){
+        return S.state && S.state.phase==="playing" && S.state.kidsRound &&
+          $("#buzz-btn") && !$("#buzz-btn").disabled;
+      },8000);
+    }).then(function(){
+      $("#buzz-btn").dispatchEvent(new MouseEvent("pointerdown",{ bubbles:true }));
+      return waitFor(function(){
+        return S.state.phase==="buzzed" &&
+          document.querySelectorAll(".kids-option").length===2;
+      });
+    }).then(function(){
+      check("detské sólo: len 2 veľké obrázky a Neviem",
+        document.querySelectorAll(".kids-option svg").length===2 &&
+        !!$("#solo-giveup-btn"));
+      return waitMs(950);
+    }).then(function(){
+      tap(document.querySelectorAll(".kids-option")[correctOptIdx()]);
+      return waitFor(function(){
+        return S.state.phase==="reveal" && me().correct===1;
+      });
+    }).then(function(){ return waitMs(900); }).then(function(){
+      tap($("#next-btn"));
+      return waitFor(function(){
+        return S.state.phase==="playing" && S.state.roundIndex===1 &&
+          $("#buzz-btn") && !$("#buzz-btn").disabled;
+      },8000);
+    }).then(function(){
+      $("#buzz-btn").dispatchEvent(new MouseEvent("pointerdown",{ bubbles:true }));
+      return waitFor(function(){ return S.state.phase==="buzzed"; });
+    }).then(function(){ return waitMs(950); }).then(function(){
+      tap($("#solo-giveup-btn"));
+      return waitFor(function(){ return S.state.phase==="reveal"; });
+    }).then(function(){
+      check("sólo Neviem po zabzučaní: odhalenie bez bodov",
+        me().correct===1 && app.innerHTML.indexOf("Neviem")>=0);
+      return waitMs(900);
+    }).then(function(){
+      tap($("#next-btn"));
+      return waitFor(function(){ return S.state.phase==="finished"; });
+    }).then(function(){
+      check("sólo koniec: výsledok, uhádnuté, najdlhšia séria, hodnotenie",
+        app.innerHTML.indexOf("Výsledok sólo hry")>=0 &&
+        app.innerHTML.indexOf("Uhádnuté: 1 z 2")>=0 &&
+        app.innerHTML.indexOf("Najdlhšia séria: 1")>=0 &&
+        !!$("#solo-again-btn") && !!$("#solo-home-btn"));
+      return waitMs(900);
+    }).then(function(){
+      tap($("#solo-again-btn"));
+      return waitFor(function(){
+        return S.state && S.state.roundIndex===0 &&
+          ["loading","countdown","playing"].indexOf(S.state.phase)>=0;
+      },8000);
+    }).then(function(){
+      check("sólo Hrať znova: nová hra od začiatku, skóre 0",
+        S.solo===true && me().score===0 && me().correct===0);
+      soloTestHooks=null;
+      goHome();
+      homeSel.categories=["sk-klasiky","cs-hity"]; homeSel.songCount=10;
+    });
+  });
+
   chain.then(function(){ renderSelftest(results); })
        .catch(function(err){
          results.push({ name:"selftest dobehol bez chyby ("+err.message+")", pass:false });
@@ -8701,7 +9016,8 @@ window.addEventListener("hashchange", function(){
         +(S.endpoint && S.endpoint.kind==="server"
           ? "&t=s" : "&t=m&b="+(S.brokerIdx||0))); }catch(e){}
     }
-    if (S.role==="host") requestCloseRoom(); else requestLeaveRoom();
+    if (S.solo) requestLeaveSolo();
+  else if (S.role==="host") requestCloseRoom(); else requestLeaveRoom();
     return;
   }
   /* Počas relácie hash nikdy neprepína obrazovku. */

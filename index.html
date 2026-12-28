@@ -295,6 +295,40 @@
     .options.kids{grid-template-columns:1fr;gap:12px}
     .kids-option svg{height:26dvh}
   }
+  /* Úprava okruhu (v15): tlačidlo Upraviť je samostatné vedľa
+     výberového chipu, aby ťuk na úpravu okruh nevybral. */
+  .chip-wrap{display:inline-flex;gap:6px;align-items:stretch;max-width:100%}
+  .chip-edit{
+    border:1.5px solid var(--line);background:var(--panel);color:var(--amber);
+    border-radius:999px;padding:10px 14px;font-size:.95rem;font-weight:800;
+    cursor:pointer;min-height:44px;flex:none;
+  }
+  .chip-edit:active{border-color:var(--amber)}
+  .custom-row{flex-wrap:wrap}
+  /* Zoznam pesničiek v editore scrolluje sám; Uložiť/Zrušiť
+     sú v pevnej lište dole a nikdy nezmiznú z obrazovky. */
+  .track-list{
+    max-height:48dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;
+    border:1px solid var(--line);border-radius:14px;padding:2px 8px;
+    background:rgba(0,0,0,.18);
+  }
+  .track-list .custom-row{margin:6px 0}
+  .motif-warn{color:var(--amber);font-size:.85rem;font-weight:700}
+  .undo-bar{
+    display:flex;align-items:center;gap:10px;background:#33270a;
+    border:1px solid #6b5510;color:#ffe1a1;border-radius:14px;
+    padding:10px 12px;margin:10px 0;line-height:1.4;flex-wrap:wrap;
+  }
+  .undo-bar .grow{flex:1;min-width:140px}
+  .editor-actions{
+    position:fixed;left:50%;transform:translateX(-50%);bottom:0;z-index:40;
+    width:min(640px,100%);display:flex;gap:10px;
+    padding:10px 16px calc(10px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    background:rgba(10,10,12,.96);border-top:1px solid var(--line);
+  }
+  .editor-actions .btn{flex:1}
+  .editor-actions .btn-cancel{flex:0 0 34%}
+  .editor-spacer{height:104px}
 </style>
 </head>
 <body>
@@ -330,7 +364,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
    začiatku pesničky.
    ============================================================ */
 
-var GAME_VERSION = "v14 · 28. 12. 2026";
+var GAME_VERSION = "v15 · 28. 12. 2026";
 /* Verzia protokolu miestnosti. Nesie ju pozvánka (&p=), hello/join
    aj odpovede hostiteľa. Hosť so staršou stránkou z cache dostane
    jasnú hlášku a obnovenie stránky, nie tiché zlyhanie. Protokol 2
@@ -400,6 +434,10 @@ function categoryName(id){
 function categoryNameFor(names, id){
   if (names && names[id]) return names[id];
   return categoryName(id);
+}
+function categoryLabelFor(names, counts, id){
+  var n=counts?counts[id]:null;
+  return categoryNameFor(names,id)+(n!=null?" ("+n+")":"");
 }
 function trackObjLabel(t){ return t.artist + " – " + t.title; }
 
@@ -1910,6 +1948,74 @@ function customCategoryById(id){
   for (var i=0;i<list.length;i++) if (list[i].id===id) return list[i];
   return null;
 }
+/* ---------- úprava existujúcich okruhov (v15) ----------
+   Vlastný okruh sa upravuje priamo. Vstavaná kategória sa nikdy
+   nemení: editor z nej urobí vlastnú kópiu („Detské pesničky
+   (moje)“) a až tá sa uloží do localStorage; originál zostáva
+   vždy dostupný, aj na inom zariadení. */
+function builtinCategoryById(id){
+  for (var i=0;i<CATEGORIES.length;i++) if (CATEGORIES[i].id===id) return CATEGORIES[i];
+  return null;
+}
+function builtinTracks(id){
+  var idx=CATEGORIES.findIndex(function(c){ return c.id===id; });
+  if (idx<0) return [];
+  return TRACKS.filter(function(t){ return t[0]===idx; }).map(function(t){
+    return { artist:t[1], title:t[2], year:t[3]||0, provider:t[4]==="d"?"d":"a",
+             id:String(t[5]), country:t[6]||"SK" };
+  });
+}
+function uniqueCustomName(base, suffix){
+  var taken={};
+  loadCustomCategories().forEach(function(c){ taken[c.name.toLowerCase()]=true; });
+  CATEGORIES.forEach(function(c){ taken[c.name.toLowerCase()]=true; });
+  for (var n=1;;n++){
+    var tail=n===1 ? " ("+suffix+")" : " ("+suffix+" "+n+")";
+    var name=String(base||"Okruh").slice(0,Math.max(1,40-tail.length)).trim()+tail;
+    if (!taken[name.toLowerCase()]) return name;
+  }
+}
+function trackDedupeKeys(t){
+  return [ (t.provider==="d"?"d":"a")+":"+String(t.id),
+           "n:"+kidsNormalize(t.artist)+"|"+kidsNormalize(t.title) ];
+}
+/* Pridá len pesničky, ktoré v okruhu ešte nie sú (podľa ID ukážky
+   aj podľa interpreta+názvu, keby tá istá skladba prišla od
+   druhého poskytovateľa). Pôvodné poradie sa nemení. */
+function mergeTracks(existing, incoming){
+  var seen={}, out=(existing||[]).slice(), added=0, skipped=0;
+  out.forEach(function(t){
+    trackDedupeKeys(t).forEach(function(k){ seen[k]=true; });
+  });
+  (incoming||[]).forEach(function(t){
+    var keys=trackDedupeKeys(t);
+    if (keys.some(function(k){ return seen[k]; })){ skipped++; return; }
+    keys.forEach(function(k){ seen[k]=true; });
+    out.push(t); added++;
+  });
+  return { tracks:out, added:added, skipped:skipped };
+}
+function kidsMotifMissing(track){
+  var m=kidsMotifForTrack(track);
+  return !m || m.source!=="title";
+}
+/* Vybrané okruhy pod minimom na hru: miestnosť ich nesmie pustiť
+   ďalej potichu, hláška musí povedať, koľko pesničiek chýba. */
+function circlesBelowMinimum(ids){
+  return (ids||[]).map(function(id){
+    var cc=customCategoryById(id);
+    if (!cc || cc.tracks.length>=MIN_CUSTOM_TRACKS) return null;
+    return { id:id, name:cc.name, count:cc.tracks.length,
+             missing:MIN_CUSTOM_TRACKS-cc.tracks.length };
+  }).filter(Boolean);
+}
+function belowMinimumText(list){
+  return list.map(function(x){
+    return "Okruh „"+x.name+"“ má len "+x.count+" pesničiek, na hru treba "
+      +"aspoň "+MIN_CUSTOM_TRACKS+" – chýba ešte "+x.missing
+      +". Doplň ho tlačidlom ✎ Upraviť alebo ho odober z výberu.";
+  }).join(" ");
+}
 var toastTimer = null;
 function toast(msg){
   var el = $("#toast"); el.textContent = msg; el.classList.remove("hidden");
@@ -1991,6 +2097,12 @@ function createHostEngine(opts){
     });
     categoryNames[id]=found||id;
   });
+  /* Počet pesničiek každého vybraného okruhu pre lobby: po úprave
+     okruhu musí chip, výber aj lobby ukazovať to isté číslo. */
+  var categoryCounts = {};
+  config.categories.forEach(function(id){
+    categoryCounts[id]=allTracks.filter(function(t){ return t.catId===id; }).length;
+  });
   function catNameLocal(id){ return categoryNames[id]||id; }
 
   var players = [];           /* poradie pripojenia */
@@ -2046,6 +2158,7 @@ function createHostEngine(opts){
     var st = {
       type:"state", proto:PROTOCOL, phase:phase, paused:paused, mode:config.mode,
       categories:config.categories, categoryNames:categoryNames,
+      categoryCounts:categoryCounts,
       maxPlayers:timing.maxPlayers, songCount:config.songCount,
       hostName:config.hostName,
       roundIndex:roundIndex, totalSongs:playlist.length || config.songCount,
@@ -2109,6 +2222,7 @@ function createHostEngine(opts){
   function roomInfo(){
     return { type:"roomInfo", proto:PROTOCOL, mode:config.mode, hostName:config.hostName,
       categories:config.categories, categoryNames:categoryNames,
+      categoryCounts:categoryCounts,
       maxPlayers:timing.maxPlayers, songCount:config.songCount, phase:phase,
       playerCount:players.length,
       teamCounts:[players.filter(function(p){return p.team===0;}).length,
@@ -2127,6 +2241,22 @@ function createHostEngine(opts){
     return null;
   }
   function lobbyCheck(){
+    /* Okruh pod minimom na hru hru neodštartuje – hláška povie,
+       koľko pesničiek chýba, nie tiché zlyhanie. */
+    var small=(config.customCategories||[]).filter(function(cc){
+      return config.categories.indexOf(cc.id)>=0 &&
+        (cc.tracks||[]).length<MIN_CUSTOM_TRACKS;
+    });
+    if (small.length){
+      var cc=small[0], n=(cc.tracks||[]).length;
+      return "Okruh „"+cc.name+"“ má len "+n+" pesničiek, na hru treba aspoň "
+        +MIN_CUSTOM_TRACKS+" – chýba ešte "+(MIN_CUSTOM_TRACKS-n)
+        +". Hostiteľ ho musí doplniť úpravou okruhu.";
+    }
+    if (pool().length<4)
+      return "Vybrané okruhy majú spolu len "+pool().length
+        +" hrateľných pesničiek, na hru treba aspoň "+MIN_CUSTOM_TRACKS
+        +" v okruhu – chýba ešte "+(MIN_CUSTOM_TRACKS-pool().length)+".";
     var t0=players.filter(function(p){return p.team===0;}).length;
     var t1=players.filter(function(p){return p.team===1;}).length;
     if (config.mode==="free"){
@@ -2175,6 +2305,7 @@ function createHostEngine(opts){
   function welcome(p){
     sendTo(p, { type:"welcome", proto:PROTOCOL, playerId:p.id, mode:config.mode,
       categories:config.categories, categoryNames:categoryNames,
+      categoryCounts:categoryCounts,
       songCount:config.songCount, hostName:config.hostName });
     if (round && round.url && phase!=="lobby" && phase!=="finished")
       sendTo(p, songMsg());
@@ -3172,7 +3303,7 @@ window.addEventListener("popstate", function(){
    pevná verejná adresa, bez ohľadu na to, kde je hra otvorená. */
 var PUBLIC_ORIGIN = "https://filipacko.github.io";
 var PUBLIC_BASE = PUBLIC_ORIGIN+"/3-sekundy-slavy/";
-var PUBLIC_GAME_URL = PUBLIC_BASE+"?v=14";
+var PUBLIC_GAME_URL = PUBLIC_BASE+"?v=15";
 function isPublicOrigin(origin){
   var o = (origin===undefined)
     ? (function(){ try{ return location.origin||""; }catch(e){ return ""; } })()
@@ -3190,10 +3321,10 @@ function publicGameWarningHtml(id){
     +'Otvor verejnú hru a miestnosť vytvor tam – hostia sa potom pripoja cez QR kód alebo odkaz. '
     +'Vlastné okruhy uložené v tejto kópii sa na verejnej adrese nemusia ukázať.'
     +'<div style="height:12px"></div>'
-    +'<a class="btn btn-green" id="'+id+'-btn" href="'+PUBLIC_GAME_URL+'" target="_blank" rel="noopener">Otvoriť verejnú hru (v14)</a>'
+    +'<a class="btn btn-green" id="'+id+'-btn" href="'+PUBLIC_GAME_URL+'" target="_blank" rel="noopener">Otvoriť verejnú hru (v15)</a>'
     +'<p class="small" style="margin:10px 0 0;word-break:break-all;color:inherit;opacity:.85">'+PUBLIC_GAME_URL+'</p></div>';
 }
-/* Pozvánka pre hostí: ?v=14 je cache-bust (hosť so starou stránkou
+/* Pozvánka pre hostí: ?v=15 je cache-bust (hosť so starou stránkou
    v cache si vynúti načítanie aktuálnej), &p= je verzia protokolu,
    &t=s vlastný server / &t=m&b=N záložný MQTT broker, na ktorom
    hostiteľ práve je. Staré odkazy (#room=…&b=N) fungujú ďalej.
@@ -3201,7 +3332,7 @@ function publicGameWarningHtml(id){
 function inviteUrlFor(roomId, brokerIdx, transport){
   var hash="#room="+roomId+"&p="+PROTOCOL
     +(transport==="server" ? "&t=s" : "&t=m&b="+(brokerIdx||0));
-  return PUBLIC_BASE+"?v=14"+hash;
+  return PUBLIC_BASE+"?v=15"+hash;
 }
 function endpointKey(ep){
   if (!ep) return "-";
@@ -3737,21 +3868,33 @@ function renderHome(errorText){
   if (errorText) window.scrollTo(0,0);
   var savedName=S.lastHostName||"";
   if (!savedName){ try{ savedName = localStorage.getItem("ps-name")||""; }catch(e){} }
+  /* Pri každom okruhu samostatné tlačidlo ✎ Upraviť: ťuk na úpravu
+     okruh nevyberie ani nezruší, výber robí len chip s názvom. */
+  function editBtn(id, name){
+    return '<button type="button" class="chip-edit" data-edit-cat="'+esc(id)+'" '
+      +'aria-label="Upraviť okruh '+esc(name)+'" title="Upraviť okruh">✎ Upraviť</button>';
+  }
   var chips = CATEGORIES.map(function(c){
     var on = homeSel.categories.indexOf(c.id)>=0;
-    return '<button type="button" class="chip'+(on?" on":"")+'" data-cat="'+c.id+'" aria-pressed="'+on+'">'
+    return '<span class="chip-wrap"><button type="button" class="chip'+(on?" on":"")+'" data-cat="'+c.id+'" aria-pressed="'+on+'">'
       + esc(c.name)+' <span class="cnt">'+categoryCount(c.id)
-      +(c.kids?' · 2 obrázky':'')+'</span></button>';
+      +(c.kids?' · 2 obrázky':'')+'</span></button>'+editBtn(c.id,c.name)+'</span>';
   }).join("")
   + loadCustomCategories().map(function(c){
     var on = homeSel.categories.indexOf(c.id)>=0;
-    return '<button type="button" class="chip'+(on?" on":"")+'" data-cat="'+esc(c.id)+'" aria-pressed="'+on+'">'
-      + esc(c.name)+' <span class="cnt">vlastný · '+c.tracks.length+'</span></button>';
+    var small = c.tracks.length<MIN_CUSTOM_TRACKS;
+    return '<span class="chip-wrap"><button type="button" class="chip'+(on?" on":"")+'" data-cat="'+esc(c.id)+'" aria-pressed="'+on+'">'
+      + esc(c.name)+' <span class="cnt">vlastný · '+c.tracks.length
+      +(small?' · chýba ešte '+(MIN_CUSTOM_TRACKS-c.tracks.length):'')
+      +'</span></button>'+editBtn(c.id,c.name)+'</span>';
   }).join("");
   var customListHtml = loadCustomCategories().map(function(c){
     return '<div class="custom-row"><span class="nm">'+esc(c.name)
       +'<div class="sub">'+c.tracks.length+' pesničiek'
       +(c.kids?' · detský – výber z 2 obrázkov, '+(KIDS_ANSWER_MS/1000)+' sekúnd na odpoveď':'')
+      +(c.tracks.length<MIN_CUSTOM_TRACKS
+        ? ' · na hru treba aspoň '+MIN_CUSTOM_TRACKS+', chýba ešte '
+          +(MIN_CUSTOM_TRACKS-c.tracks.length) : '')
       +' · uložené v tomto prehliadači</div></span>'
       +'<button type="button" class="mini-btn" data-custom-edit="'+esc(c.id)+'">Upraviť</button>'
       +'<button type="button" class="mini-btn danger" data-custom-delete="'+esc(c.id)+'">Zmazať</button></div>';
@@ -3788,9 +3931,13 @@ function renderHome(errorText){
     +   '<p class="muted small">Miestnosť beží v tvojom prehliadači – nechaj túto stránku otvorenú počas celej hry. Hrá 30-sekundová ukážka priamo v telefóne každého hráča, bez Spotify. Výstrih je pevný od poskytovateľa a nemusí začínať od začiatku pesničky.</p>'
     + '</div>'
     + '<div class="card"><h2>Moje okruhy pesničiek</h2>'
-    + '<p class="muted" style="margin-top:0">Napíš frázu, napríklad „svetové hity all time“, '
-    + 'a hra sama vytvorí okruh s desiatkami pesničiek (cieľ 60–100). '
-    + 'Okruh sa uloží v tomto prehliadači, pri tvorení miestnosti ho vyberieš medzi kategóriami '
+    + '<p class="muted" style="margin-top:0">Každý okruh sa dá upraviť tlačidlom '
+    + '✎ Upraviť pri kategóriách vyššie – premenovať, odobrať aj pridať pesničky. '
+    + 'Pri vstavanej kategórii (aj Detských pesničkách) sa vytvorí tvoja vlastná '
+    + 'kópia, pôvodná zostáva nedotknutá a vždy dostupná. '
+    + 'Nový okruh vytvoríš z frázy, napríklad „svetové hity all time“, '
+    + 'a hra sama nájde desiatky pesničiek (cieľ 60–100). '
+    + 'Vlastný okruh sa uloží v tomto prehliadači, pri tvorení miestnosti ho vyberieš medzi kategóriami '
     + 'a môžeš ho kombinovať s hotovými. Hostia okruh u seba mať nemusia. '
     + 'Detské pesničky sú v hre vždy ako vstavaná kategória – netreba ich '
     + 'generovať ani ukladať, fungujú na každom zariadení. '
@@ -3807,6 +3954,13 @@ function renderHome(errorText){
   Array.prototype.forEach.call(app.querySelectorAll("[data-custom-edit]"), function(b){
     b.addEventListener("click", function(){
       renderCustomEditor(b.getAttribute("data-custom-edit"));
+    });
+  });
+  Array.prototype.forEach.call(app.querySelectorAll("[data-edit-cat]"), function(b){
+    b.addEventListener("click", function(e){
+      /* Úprava nikdy nemení výber okruhov do hry. */
+      e.stopPropagation();
+      renderCustomEditor(b.getAttribute("data-edit-cat"));
     });
   });
   Array.prototype.forEach.call(app.querySelectorAll("[data-custom-delete]"), function(b){
@@ -3827,8 +3981,11 @@ function renderHome(errorText){
   function updateHint(){
     var names = homeSel.categories.map(categoryName).join(", ");
     var total = homeSel.categories.reduce(function(s,id){ return s+categoryCount(id); },0);
+    var small=circlesBelowMinimum(homeSel.categories);
     $("#cat-hint").textContent = homeSel.categories.length
-      ? names+" · spolu "+total+" pesničiek" : "Vyber aspoň jednu kategóriu.";
+      ? names+" · spolu "+total+" pesničiek"
+        +(small.length ? " · "+belowMinimumText(small) : "")
+      : "Vyber aspoň jednu kategóriu.";
   }
   updateHint();
   $("#cat-chips").addEventListener("click", function(e){
@@ -3865,6 +4022,9 @@ function renderHome(errorText){
     if (!name){ toast("Zadaj svoje meno."); $("#host-name").focus(); return; }
     if (!homeSel.categories.length){ toast("Vyber aspoň jednu kategóriu."); return; }
     try{ localStorage.setItem("ps-name", name); }catch(e){}
+    S.lastHostName=name;
+    var small=circlesBelowMinimum(homeSel.categories);
+    if (small.length){ renderHome(belowMinimumText(small)); return; }
     var btn=$("#create-btn");
     btn.disabled=true; btn.textContent="Vytváram miestnosť…";
     audio.unlock();
@@ -4426,45 +4586,160 @@ function collectGeneratedTracks(phrase, opts){
 
 /* ---------- editor vlastného okruhu pesničiek ----------
    Hlavná cesta: fráza -> vygenerovaný okruh s desiatkami skladieb.
-   Ručné vyhľadávanie jednej pesničky zostáva len ako doladenie.
+   Existujúci okruh (vlastný aj vstavaný) sa upravuje tu: premenovanie,
+   filter v zozname, odobratie s vrátením späť, pridanie vyhľadaním
+   aj doplnenie z frázy (pridáva, neprepisuje). Vstavaná kategória
+   sa upravuje ako vlastná kópia, originál zostáva nedotknutý.
    Skladby majú overenú 30-sekundovú ukážku; pri hre sa ukážka
    načíta čerstvá cez lookup podľa ID. */
 var customEdit=null;
 var CUSTOM_EXAMPLES=["svetové hity all time","slovenské ľudovky","rock 80. roky",
   "filmové soundtracky","tanečné hity 2000s","detská hudba","vianočné hity",
   "slovenský rap","svadobné hity","romantické balady"];
+function editorIsKids(ed){
+  return !!(ed && (ed.kids || kidsNameLooksKids(ed.name)));
+}
+function editorDirty(ed){
+  if (!ed) return false;
+  return ed.name.trim()!==ed.originalName ||
+    ed.tracks.map(function(t){ return String(t.id); }).join(",")!==ed.originalIds;
+}
 function renderCustomEditor(editId){
   var existing=editId?customCategoryById(editId):null;
+  var builtin=(!existing && editId)?builtinCategoryById(editId):null;
+  var tracks=existing?existing.tracks.slice()
+    : builtin?builtinTracks(builtin.id):[];
+  var name=existing?existing.name
+    : builtin?uniqueCustomName(builtin.name,"moje"):"";
   customEdit={ id:existing?existing.id:null,
-    name:existing?existing.name:"",
-    kids:existing?kidsCategoryIsKids(existing):false,
-    tracks:existing?existing.tracks.slice():[],
+    sourceBuiltinId:builtin?builtin.id:null,
+    sourceBuiltinName:builtin?builtin.name:null,
+    name:name,
+    kids:existing?kidsCategoryIsKids(existing):!!(builtin&&builtin.kids),
+    tracks:tracks,
     results:[], query:"", error:"", searching:false,
-    phrase:existing?existing.name:"", generating:false,
-    genProgress:null, genError:"", genFound:0, genToken:0, genNote:"",
-    minTracks:existing?MIN_CUSTOM_TRACKS:GEN_MIN };
+    phrase:existing?existing.name:(builtin?builtin.name:""),
+    generating:false, genProgress:null, genError:"", genFound:0,
+    genToken:0, genNote:"", filter:"", removedStack:[],
+    notice:"", noticeWarn:false,
+    originalName:name.trim(),
+    originalIds:tracks.map(function(t){ return String(t.id); }).join(","),
+    minTracks:(existing||builtin)?MIN_CUSTOM_TRACKS:GEN_MIN,
+    keepScroll:false };
   S.view="custom"; S.renderSig=null; hideBanner();
   drawCustomEditor();
+  window.scrollTo(0,0);
+}
+function editorFilteredTracks(ed){
+  var q=kidsNormalize(ed.filter);
+  var all=ed.tracks.map(function(t,i){ return { track:t, index:i }; });
+  if (!q) return all;
+  var tokens=q.split(" ");
+  return all.filter(function(x){
+    var hay=kidsNormalize(x.track.artist+" "+x.track.title);
+    return tokens.every(function(tok){ return hay.indexOf(tok)>=0; });
+  });
+}
+function editorTrackListHtml(ed){
+  var filtered=editorFilteredTracks(ed);
+  var kids=editorIsKids(ed);
+  if (!ed.tracks.length)
+    return '<p class="muted">Zatiaľ žiadne. Napíš frázu nižšie a ťukni '
+      +'Vytvoriť okruh z frázy, alebo pesničku vyhľadaj.</p>';
+  var rows=filtered.map(function(x){
+    var t=x.track;
+    return '<div class="custom-row"><span class="nm">'+(x.index+1)+'. '
+      +esc(t.artist)+' – '+esc(t.title)
+      +(t.year?'<div class="sub">'+t.year+'</div>':'')
+      +(kids && kidsMotifMissing(t)
+        ? '<div class="motif-warn">bez rozpoznateľného motívu pre obrázok – '
+          +'v detskom kole sa môže vymeniť za inú pesničku</div>' : '')
+      +'</span>'
+      +'<button type="button" class="mini-btn danger" data-remove-track="'+x.index+'" '
+      +(ed.generating?"disabled":"")+'>Odstrániť</button></div>';
+  }).join("");
+  var bulk=(ed.filter.trim() && filtered.length && filtered.length<ed.tracks.length)
+    ? '<button type="button" class="btn btn-red" id="custom-remove-filtered" '
+      +'style="margin-top:10px">Odstrániť všetky zobrazené ('+filtered.length+')</button>'
+    : '';
+  return '<div class="track-list" id="track-list">'
+    +(rows||'<p class="muted" style="padding:8px 4px">Filter „'+esc(ed.filter)
+      +'“ nenašiel žiadnu pesničku v okruhu.</p>')
+    +'</div>'
+    +'<p class="muted small" style="margin:8px 0 0">Zobrazených '+filtered.length
+    +' z '+ed.tracks.length+' pesničiek.</p>'+bulk;
+}
+function bindEditorTrackButtons(){
+  var ed=customEdit; if (!ed) return;
+  Array.prototype.forEach.call(app.querySelectorAll("[data-remove-track]"), function(b){
+    b.addEventListener("click", function(){
+      var i=+b.getAttribute("data-remove-track");
+      var removed=ed.tracks.splice(i,1)[0];
+      if (removed) ed.removedStack.push({ items:[{ track:removed, index:i }] });
+      ed.notice=""; drawCustomEditor();
+    });
+  });
+  var undo=$("#custom-undo-remove");
+  if (undo) undo.addEventListener("click", function(){
+    var batch=ed.removedStack.pop();
+    if (batch){
+      batch.items.slice().sort(function(a,b){ return a.index-b.index; })
+        .forEach(function(x){
+          ed.tracks.splice(Math.min(x.index,ed.tracks.length),0,x.track);
+        });
+      ed.notice=batch.items.length===1
+        ? "Vrátená späť: "+batch.items[0].track.artist+" – "+batch.items[0].track.title
+        : "Vrátených späť "+batch.items.length+" pesničiek.";
+      ed.noticeWarn=false;
+    }
+    drawCustomEditor();
+  });
+  var bulk=$("#custom-remove-filtered");
+  if (bulk) bulk.addEventListener("click", function(){
+    var filtered=editorFilteredTracks(ed);
+    askConfirm("Odstrániť "+filtered.length+" pesničiek?",
+      "Odstránia sa všetky pesničky zobrazené filtrom „"+ed.filter.trim()
+        +"“. Po odstránení ich vieš vrátiť tlačidlom Vrátiť späť, "
+        +"kým okruh neuložíš.",
+      "Áno, odstrániť",
+      function(){
+        var items=filtered.map(function(x){
+          return { track:x.track, index:x.index }; });
+        filtered.slice().sort(function(a,b){ return b.index-a.index; })
+          .forEach(function(x){ ed.tracks.splice(x.index,1); });
+        ed.removedStack.push({ items:items });
+        ed.notice=""; drawCustomEditor();
+      }, "Zrušiť");
+  });
 }
 function drawCustomEditor(){
   var ed=customEdit; if(!ed) return;
-  var nameEl=$("#custom-name"), queryEl=$("#custom-query"), phraseEl=$("#custom-phrase");
+  var nameEl=$("#custom-name"), queryEl=$("#custom-query"),
+      phraseEl=$("#custom-phrase"), filterEl=$("#custom-filter");
   if (nameEl) ed.name=nameEl.value;
   if (queryEl) ed.query=queryEl.value;
   if (phraseEl) ed.phrase=phraseEl.value;
+  if (filterEl) ed.filter=filterEl.value;
+  var listEl=$("#track-list");
+  var keepY=ed.keepScroll?(window.scrollY||0):null;
+  var keepList=listEl?listEl.scrollTop:null;
   var missing=Math.max(0, ed.minTracks-ed.tracks.length);
+  var kids=editorIsKids(ed);
+  var appendMode=!!(ed.id||ed.sourceBuiltinId);
+  var seenKeys={};
+  ed.tracks.forEach(function(t){
+    trackDedupeKeys(t).forEach(function(k){ seenKeys[k]=true; });
+  });
   var resultsHtml=ed.results.map(function(t,i){
-    var added=ed.tracks.some(function(x){ return x.id===t.id; });
+    var added=trackDedupeKeys(t).some(function(k){ return seenKeys[k]; });
     return '<div class="custom-row"><span class="nm">'+esc(t.artist)+' – '+esc(t.title)
-      +'<div class="sub">'+(t.year?t.year+' · ':'')+'ukážka overená</div></span>'
+      +'<div class="sub">'+(t.year?t.year+' · ':'')+'ukážka overená</div>'
+      +(kids && kidsMotifMissing(t)
+        ? '<div class="motif-warn">bez rozpoznateľného motívu pre obrázok – '
+          +'v detskom kole sa môže vymeniť za inú pesničku</div>' : '')
+      +'</span>'
       +'<button type="button" class="mini-btn" data-add-track="'+i+'" '+(added?"disabled":"")+'>'
       +(added?"Pridaná ✓":"Pridať")+'</button></div>';
-  }).join("");
-  var tracksHtml=ed.tracks.map(function(t,i){
-    return '<div class="custom-row"><span class="nm">'+(i+1)+'. '+esc(t.artist)+' – '+esc(t.title)
-      +(t.year?'<div class="sub">'+t.year+'</div>':'')+'</span>'
-      +'<button type="button" class="mini-btn danger" data-remove-track="'+i+'" '
-      +(ed.generating?"disabled":"")+'>Odstrániť</button></div>';
   }).join("");
   var examplesHtml=CUSTOM_EXAMPLES.map(function(x){
     return '<button type="button" class="chip" data-example="'+esc(x)+'">'+esc(x)+'</button>';
@@ -4478,53 +4753,63 @@ function drawCustomEditor(){
       +'krok '+gp.done+' z '+gp.total+' · nájdených '+gp.found+'</p></div>'
       +'<button class="btn btn-ghost" id="custom-gen-cancel">Zrušiť generovanie</button>';
   }
-  app.innerHTML='<h1>Vlastný <span class="accent">okruh</span></h1>'
-    +'<div class="card"><h2>Vytvoriť okruh z frázy</h2>'
-    +'<p class="muted" style="margin-top:0">Napíš, aké pesničky chceš – napríklad '
-    +'„svetové hity all time“ – a hra sama nájde a pridá veľa pesničiek '
-    +'(cieľ 60–100 s overenou ukážkou). Nemusíš nič pridávať po jednej; '
-    +'zoznam potom môžeš doladiť odobratím jednotlivých skladieb.</p>'
-    +'<label class="fld" for="custom-phrase">Fráza</label>'
-    +'<input type="text" id="custom-phrase" maxlength="60" '
-    +'placeholder="napr. svetové hity all time" value="'+esc(ed.phrase)+'">'
-    +'<div class="chips" style="margin:10px 0">'+examplesHtml+'</div>'
-    +'<button class="btn btn-green" id="custom-generate-btn" '+(ed.generating?"disabled":"")+'>'
-    +(ed.generating?"Generujem okruh…"
-      :(ed.tracks.length?"Vygenerovať znova z frázy":"Vytvoriť okruh z frázy"))+'</button>'
-    +progressHtml
-    +(ed.genError?'<div class="err">'+esc(ed.genError)+'</div>':'')
-    +(ed.genNote?'<p class="ok">'+esc(ed.genNote)+'</p>':'')
-    +'<p class="muted small">Vlastný okruh sa uloží len v tomto prehliadači '
-    +'na tomto zariadení. Detské pesničky netreba generovať – sú v hre vždy '
-    +'ako vstavaná kategória na úvodnej obrazovke.</p>'
-    +(ed.genFound && !ed.generating && ed.tracks.length
-      ? '<p class="ok">Okruh je hotový: '+ed.tracks.length+' pesničiek '
-        +'(z '+ed.genFound+' nájdených kandidátov). Skontroluj zoznam nižšie, '
-        +'nechcené skladby odstráň a okruh ulož.</p>' : '')
-    +'</div>'
+  var undoHtml="";
+  if (ed.removedStack.length){
+    var top=ed.removedStack[ed.removedStack.length-1];
+    undoHtml='<div class="undo-bar"><span class="grow">Odstránené: '
+      +(top.items.length===1
+        ? esc(top.items[0].track.artist)+" – "+esc(top.items[0].track.title)
+        : top.items.length+" pesničiek")
+      +'</span><button type="button" class="mini-btn" id="custom-undo-remove">'
+      +'Vrátiť späť</button></div>';
+  }
+  app.innerHTML='<h1>'+(appendMode?'Upraviť':'Vlastný')
+    +' <span class="accent">okruh</span></h1>'
     +'<div class="card">'
+    +(ed.sourceBuiltinId
+      ? '<p class="ok" style="margin-top:0">Upravuješ vlastnú kópiu kategórie „'
+        +esc(ed.sourceBuiltinName)+'“. Pôvodná vstavaná kategória zostáva '
+        +'nedotknutá a vždy dostupná.</p>'
+      : ed.id
+        ? '<p class="muted small" style="margin-top:0">Vlastný okruh uložený '
+          +'v tomto prehliadači. Zmeny sa uložia až tlačidlom '
+          +(ed.sourceBuiltinId?"Uložiť kópiu":"Uložiť okruh")+' dole.</p>'
+        : '')
     +'<label class="fld" for="custom-name">Názov okruhu</label>'
     +'<input type="text" id="custom-name" maxlength="40" placeholder="napr. Svetové hity all time" value="'+esc(ed.name)+'">'
-    +'<label class="fld">Pesničky v okruhu ('+ed.tracks.length+')</label>'
-    +(tracksHtml||'<p class="muted">Zatiaľ žiadne. Napíš frázu vyššie a ťukni Vytvoriť okruh z frázy.</p>')
-    +((ed.kids || kidsNameLooksKids(ed.name))
+    +(kids
       ? '<p class="ok" style="margin:14px 0">Detský okruh: v hre sa po zabzučaní '
         +'bude vyberať len medzi <strong>2 veľkými obrázkami</strong> charakteristickými '
         +'pre pesničku, aby mohli hrať aj deti, ktoré ešte nečítajú. '
         +'Na odpoveď má dieťa '+(KIDS_ANSWER_MS/1000)+' sekúnd. '
-        +'Pesničky bez rozpoznateľného motívu sa v detskom kole vymenia za iné.</p>'
+        +'Pesničky bez rozpoznateľného motívu sú v zozname označené a v detskom '
+        +'kole sa môžu vymeniť za iné.</p>'
       : '')
+    +'<label class="fld">Pesničky v okruhu ('+ed.tracks.length+')</label>'
+    +(ed.tracks.length
+      ? '<input type="text" id="custom-filter" maxlength="60" '
+        +'placeholder="Filtrovať v zozname: interpret alebo názov" value="'+esc(ed.filter)+'">'
+        +'<div style="height:10px"></div>'
+      : '')
+    +undoHtml
+    +'<div id="track-list-wrap">'+editorTrackListHtml(ed)+'</div>'
+    +(ed.notice?'<p class="'+(ed.noticeWarn?"warn":"ok")+'" style="margin:14px 0">'
+        +esc(ed.notice)+'</p>':'')
     +'<p class="'+(missing?"warn":"ok")+'" style="margin:14px 0">'
     +(missing
       ? 'Okruh potrebuje aspoň '+ed.minTracks+' pesničiek – chýba ešte '+missing
-        +'. Vygeneruj ho z frázy vyššie (prinesie ich naraz desiatky).'
+        +(appendMode ? '. Pridaj pesničky vyhľadaním alebo doplnením z frázy nižšie.'
+                     : '. Vygeneruj ho z frázy nižšie (prinesie ich naraz desiatky).')
       : 'Hotovo: okruh má '+ed.tracks.length+' pesničiek a dá sa uložiť.')
     +'</p>'
-    +'<button class="btn btn-green" id="custom-save-btn" '
-    +((missing||!ed.name.trim()||ed.generating)?"disabled":"")+'>Uložiť okruh</button>'
-    +'<div style="height:10px"></div>'
-    +'<button class="btn btn-ghost" id="custom-cancel-btn">Späť bez uloženia</button>'
-    +'<details class="manual"'+((ed.results.length||ed.error)?" open":"")+'><summary>Doladiť ručne: pridať jednu pesničku</summary>'
+    +(ed.id
+      ? '<div class="btn-row"><button type="button" class="btn btn-ghost" '
+        +'id="custom-duplicate-btn">Duplikovať okruh</button>'
+        +'<button type="button" class="btn btn-red" id="custom-delete-btn">'
+        +'Zmazať okruh</button></div>'
+      : '')
+    +'</div>'
+    +'<div class="card"><h2>Pridať pesničky</h2>'
     +'<label class="fld" for="custom-query">Vyhľadať pesničku</label>'
     +'<div class="search-row"><input type="text" id="custom-query" maxlength="80" '
     +'placeholder="interpret alebo názov pesničky" value="'+esc(ed.query)+'">'
@@ -4532,12 +4817,56 @@ function drawCustomEditor(){
     +(ed.searching?"Hľadám…":"Hľadať")+'</button></div>'
     +(ed.error?'<div class="err">'+esc(ed.error)+'</div>':'')
     +(resultsHtml?'<label class="fld">Nájdené pesničky</label>'+resultsHtml:'')
-    +'</details>'
+    +'<label class="fld" for="custom-phrase">'
+    +(appendMode?'Doplniť z frázy':'Vytvoriť okruh z frázy')+'</label>'
+    +'<p class="muted" style="margin-top:0">'
+    +(appendMode
+      ? 'Napíš frázu a hra nájde ďalšie pesničky a <strong>pridá ich '
+        +'k existujúcim</strong> – nič sa neprepíše ani nezmaže, duplicity '
+        +'sa preskočia.'
+      : 'Napíš, aké pesničky chceš – napríklad „svetové hity all time“ – '
+        +'a hra sama nájde a pridá veľa pesničiek (cieľ 60–100 s overenou '
+        +'ukážkou). Nemusíš nič pridávať po jednej.')
+    +'</p>'
+    +'<input type="text" id="custom-phrase" maxlength="60" '
+    +'placeholder="napr. svetové hity all time" value="'+esc(ed.phrase)+'">'
+    +'<div class="chips" style="margin:10px 0">'+examplesHtml+'</div>'
+    +'<button class="btn btn-green" id="custom-generate-btn" '+(ed.generating?"disabled":"")+'>'
+    +(ed.generating?"Generujem okruh…"
+      : appendMode?"Doplniť okruh z frázy"
+      : ed.tracks.length?"Vygenerovať znova z frázy":"Vytvoriť okruh z frázy")+'</button>'
+    +progressHtml
+    +(ed.genError?'<div class="err">'+esc(ed.genError)+'</div>':'')
+    +(ed.genNote?'<p class="ok">'+esc(ed.genNote)+'</p>':'')
+    +'<p class="muted small">Vlastný okruh sa uloží len v tomto prehliadači '
+    +'na tomto zariadení. Detské pesničky netreba generovať – sú v hre vždy '
+    +'ako vstavaná kategória na úvodnej obrazovke.</p>'
+    +(!appendMode && ed.genFound && !ed.generating && ed.tracks.length
+      ? '<p class="ok">Okruh je hotový: '+ed.tracks.length+' pesničiek '
+        +'(z '+ed.genFound+' nájdených kandidátov). Skontroluj zoznam vyššie, '
+        +'nechcené skladby odstráň a okruh ulož.</p>' : '')
+    +'</div>'
+    +'<div class="editor-spacer"></div>'
+    +'<div class="editor-actions">'
+    +'<button type="button" class="btn btn-ghost btn-cancel" id="custom-cancel-btn">Zrušiť</button>'
+    +'<button type="button" class="btn btn-green" id="custom-save-btn" '
+    +((missing||!ed.name.trim()||ed.generating)?"disabled":"")+'>'
+    +(ed.sourceBuiltinId?"Uložiť kópiu":"Uložiť okruh")+'</button>'
     +'</div>';
+  ed.keepScroll=true;
+  if (keepY!=null) window.scrollTo(0,keepY);
+  var newList=$("#track-list");
+  if (newList && keepList!=null) newList.scrollTop=keepList;
   $("#custom-name").addEventListener("input", function(){
     ed.name=this.value;
     var save=$("#custom-save-btn");
     if (save) save.disabled = ed.tracks.length<ed.minTracks || !ed.name.trim() || ed.generating;
+  });
+  var filterInput=$("#custom-filter");
+  if (filterInput) filterInput.addEventListener("input", function(){
+    ed.filter=this.value;
+    var wrap=$("#track-list-wrap");
+    if (wrap){ wrap.innerHTML=editorTrackListHtml(ed); bindEditorTrackButtons(); }
   });
   $("#custom-phrase").addEventListener("keydown", function(e){
     if (e.key==="Enter"){ e.preventDefault(); generateCustomFromPhrase(); }
@@ -4564,47 +4893,109 @@ function drawCustomEditor(){
   Array.prototype.forEach.call(app.querySelectorAll("[data-add-track]"), function(b){
     b.addEventListener("click", function(){
       var t=ed.results[+b.getAttribute("data-add-track")];
-      if (t && !ed.tracks.some(function(x){ return x.id===t.id; })) ed.tracks.push(t);
+      if (!t) return;
+      var merged=mergeTracks(ed.tracks,[t]);
+      if (!merged.added){
+        ed.notice="Pesnička „"+t.artist+" – "+t.title+"“ už v okruhu je.";
+        ed.noticeWarn=true;
+      } else {
+        ed.tracks=merged.tracks;
+        if (editorIsKids(ed) && kidsMotifMissing(t)){
+          ed.notice="Pridaná „"+t.artist+" – "+t.title+"“, ale názov nemá "
+            +"rozpoznateľný motív pre obrázok – v detskom kole sa môže "
+            +"vymeniť za inú pesničku.";
+          ed.noticeWarn=true;
+        } else {
+          ed.notice="Pridaná: "+t.artist+" – "+t.title
+            +" (v okruhu je teraz "+ed.tracks.length+" pesničiek).";
+          ed.noticeWarn=false;
+        }
+      }
       drawCustomEditor();
     });
   });
-  Array.prototype.forEach.call(app.querySelectorAll("[data-remove-track]"), function(b){
-    b.addEventListener("click", function(){
-      ed.tracks.splice(+b.getAttribute("data-remove-track"),1);
-      drawCustomEditor();
-    });
+  bindEditorTrackButtons();
+  var dupBtn=$("#custom-duplicate-btn");
+  if (dupBtn) dupBtn.addEventListener("click", function(){ saveCustomEditor(true); });
+  var delBtn=$("#custom-delete-btn");
+  if (delBtn) delBtn.addEventListener("click", function(){
+    askConfirm("Zmazať okruh „"+ed.name.trim()+"“?",
+      "Okruh aj jeho pesničky sa z tohto prehliadača zmažú. Toto sa nedá vrátiť.",
+      "Áno, zmazať",
+      function(){
+        saveCustomCategories(loadCustomCategories().filter(function(c){
+          return c.id!==ed.id; }));
+        homeSel.categories=homeSel.categories.filter(function(x){ return x!==ed.id; });
+        ed.genToken++; customEdit=null; renderHome();
+        toast("Okruh bol zmazaný.");
+      }, "Zrušiť");
   });
   $("#custom-cancel-btn").addEventListener("click", function(){
-    ed.genToken++; customEdit=null; renderHome();
+    var nameEl2=$("#custom-name");
+    if (nameEl2) ed.name=nameEl2.value;
+    if (!editorDirty(ed) && !ed.generating){
+      ed.genToken++; customEdit=null; renderHome(); return;
+    }
+    askConfirm("Zahodiť neuložené zmeny?",
+      "Okruh „"+(ed.name.trim()||"bez názvu")+"“ má neuložené zmeny. "
+        +"Ak odídeš bez uloženia, zmeny sa stratia a okruh zostane "
+        +"taký, aký bol pred úpravou.",
+      "Áno, zahodiť zmeny",
+      function(){ ed.genToken++; customEdit=null; renderHome(); },
+      "Zostať v editore");
   });
   $("#custom-save-btn").addEventListener("click", function(){
-    ed.name=$("#custom-name").value.trim();
-    if (!ed.name){ toast("Zadaj názov okruhu."); return; }
-    if (ed.tracks.length<ed.minTracks){
-      toast("Okruh potrebuje aspoň "+ed.minTracks+" pesničiek, máš "+ed.tracks.length+".");
-      return;
-    }
-    var list=loadCustomCategories().slice();
-    var id=ed.id||("custom-"+randHex(4));
-    var saved={ id:id, name:ed.name.slice(0,40),
-      kids:!!(ed.kids || kidsNameLooksKids(ed.name) ||
-              kidsCategoryIsKids({ name:ed.name, tracks:ed.tracks })),
-      tracks:ed.tracks.slice() };
-    var at=list.findIndex(function(c){ return c.id===id; });
-    if (at>=0) list[at]=saved; else list.push(saved);
-    saveCustomCategories(list);
-    if (homeSel.categories.indexOf(id)<0) homeSel.categories.push(id);
-    customEdit=null;
-    renderHome();
-    toast("Okruh „"+saved.name+"“ ("+saved.tracks.length+" pesničiek) je uložený a vybraný medzi kategóriami.");
+    saveCustomEditor(false);
   });
+}
+function saveCustomEditor(asDuplicate){
+  var ed=customEdit; if (!ed) return;
+  var nameEl=$("#custom-name");
+  if (nameEl) ed.name=nameEl.value;
+  ed.name=ed.name.trim();
+  if (!ed.name){ toast("Zadaj názov okruhu."); return; }
+  if (ed.tracks.length<ed.minTracks){
+    toast("Okruh potrebuje aspoň "+ed.minTracks+" pesničiek, máš "
+      +ed.tracks.length+" – chýba ešte "+(ed.minTracks-ed.tracks.length)+".");
+    return;
+  }
+  var wasDirty=editorDirty(ed);
+  var list=loadCustomCategories().slice();
+  var id=asDuplicate?("custom-"+randHex(4)):(ed.id||("custom-"+randHex(4)));
+  var saved={ id:id,
+    name:(asDuplicate?uniqueCustomName(ed.name,"kópia"):ed.name).slice(0,40),
+    kids:!!(editorIsKids(ed) ||
+            kidsCategoryIsKids({ name:ed.name, tracks:ed.tracks })),
+    tracks:ed.tracks.slice() };
+  var at=list.findIndex(function(c){ return c.id===id; });
+  if (at>=0) list[at]=saved; else list.push(saved);
+  saveCustomCategories(list);
+  if (asDuplicate && ed.id)
+    homeSel.categories=homeSel.categories.filter(function(x){ return x!==ed.id; });
+  if (ed.sourceBuiltinId && !asDuplicate)
+    homeSel.categories=homeSel.categories.filter(function(x){
+      return x!==ed.sourceBuiltinId; });
+  if (homeSel.categories.indexOf(id)<0) homeSel.categories.push(id);
+  var sourceName=ed.sourceBuiltinName;
+  customEdit=null;
+  renderHome();
+  toast(asDuplicate
+    ? "Duplikát „"+saved.name+"“ ("+saved.tracks.length+" pesničiek) je uložený "
+      +"a vybraný medzi kategóriami."
+      +(wasDirty?" Pôvodný okruh zostal bez zmien.":"")
+    : sourceName
+      ? "Vlastná kópia „"+saved.name+"“ ("+saved.tracks.length+" pesničiek) je "
+        +"uložená a vybraná. Pôvodná kategória „"+sourceName+"“ zostáva nedotknutá."
+      : "Okruh „"+saved.name+"“ ("+saved.tracks.length+" pesničiek) je uložený "
+        +"a vybraný medzi kategóriami.");
 }
 function generateCustomFromPhrase(){
   var ed=customEdit; if(!ed || ed.generating) return;
   var phrase=($("#custom-phrase")?$("#custom-phrase").value:ed.phrase).trim();
   ed.phrase=phrase;
   if (!phrase){ toast("Napíš frázu, napríklad „svetové hity all time“."); return; }
-  if (!ed.name.trim() || normalizeText(ed.name)===normalizeText(phrase))
+  var appendMode=!!(ed.id||ed.sourceBuiltinId);
+  if (!appendMode && (!ed.name.trim() || normalizeText(ed.name)===normalizeText(phrase)))
     ed.name=phrase.charAt(0).toUpperCase()+phrase.slice(1);
   ed.generating=true; ed.genError=""; ed.error=""; ed.genFound=0; ed.genNote="";
   ed.genProgress={ done:0, total:planSearches(phrase).queries.length, found:0 };
@@ -4624,7 +5015,36 @@ function generateCustomFromPhrase(){
   }).then(function(res){
     if (customEdit!==ed || ed.genToken!==token || res.cancelled) return;
     ed.generating=false; ed.genProgress=null; ed.genFound=res.found;
+    if (!appendMode)
       ed.kids=!!res.strictKids || kidsNameLooksKids(phrase);
+    if (appendMode){
+      /* Doplnenie existujúceho okruhu: pridáva sa, nikdy neprepisuje.
+         Aj málo nových pesničiek je úspech, duplicity sa preskočia. */
+      var merged=mergeTracks(ed.tracks,res.tracks);
+      ed.tracks=merged.tracks;
+      if (merged.added){
+        ed.genNote="Doplnené z frázy „"+phrase+"“: pribudlo "+merged.added
+          +" nových pesničiek"
+          +(merged.skipped?" ("+merged.skipped+" duplicít preskočených)":"")
+          +", okruh má teraz "+ed.tracks.length+" pesničiek. "
+          +"Ulož zmeny tlačidlom dole."
+          +(res.failures>0 ? " Zdroj neodpovedal na "+res.failures+" z "
+             +res.queries+" dotazov, použili sa výsledky, ktoré prišli." : "");
+        toast("Doplnených "+merged.added+" pesničiek. Ulož zmeny dole.");
+      } else {
+        ed.genError=(res.tracks.length
+          ? "Z frázy „"+phrase+"“ sa nenašla žiadna nová pesnička, ktorá by "
+            +"v okruhu ešte nebola (nájdených "+res.tracks.length
+            +", všetky už v okruhu sú). "
+          : "Pre frázu „"+phrase+"“ sa nenašli žiadne pesničky s ukážkou"
+            +(res.failures>0 ? " – zdroj neodpovedal na "+res.failures+" z "
+               +res.queries+" dotazov, skús to o chvíľu znova" : "")
+            +". ")
+          +"Pôvodné pesničky v okruhu ("+ed.tracks.length+") zostali zachované.";
+      }
+      drawCustomEditor();
+      return;
+    }
     if (res.tracks.length<GEN_MIN){
       /* Málo výsledkov nikdy neprepíše pesničky, ktoré už
          v okruhu boli – pôvodný zoznam zostáva zachovaný. */
@@ -5466,7 +5886,7 @@ function renderJoinError(text, kind){
 function reloadFreshPage(){
   /* Aj obnovenie ide na kanonickú verejnú adresu, nie na kópiu,
      v ktorej je stránka práve otvorená. */
-  location.assign(PUBLIC_BASE+"?v=14&cb="+Date.now()+location.hash);
+  location.assign(PUBLIC_BASE+"?v=15&cb="+Date.now()+location.hash);
 }
 function renderReconnecting(){
   if (S.state){ showBanner("Pripojenie sa obnovuje…"); S.view="room"; return; }
@@ -5513,7 +5933,7 @@ function renderJoinForm(){
     +'<p class="muted">Miestnosť hostiteľa <strong style="color:var(--text)">'+esc(info.hostName)+'</strong> · '
     +esc(MODES[info.mode].name)+' · '+info.songCount+' pesničiek · '
     +esc(info.categories.map(function(id){
-        return categoryNameFor(info.categoryNames,id); }).join(", "))
+        return categoryLabelFor(info.categoryNames,info.categoryCounts,id); }).join(", "))
     +(info.mode==="free"
       ? '<br>Hráčov v miestnosti: '+(info.playerCount||1)+' / '+(info.maxPlayers||12)
         +' · každý hrá sám za seba'
@@ -5661,7 +6081,7 @@ function renderRoom(force){
     +'<div style="font-weight:900;font-size:1.05rem">'+esc(MODES[st.mode].name)
     +(st.phase!=="lobby" && st.phase!=="finished" ? ' · pesnička '+(st.roundIndex+1)+'/'+st.totalSongs : '')
     +'</div><div class="muted small">'+esc(st.categories.map(function(id){
-        return categoryNameFor(st.categoryNames,id); }).join(", "))
+        return categoryLabelFor(st.categoryNames,st.categoryCounts,id); }).join(", "))
     +' · '+GAME_VERSION+'</div></div>'
     +(isHost?'<button class="icon-btn" id="invite-toggle">Pozvať</button>':'')
     +'<button class="icon-btn" id="vibrate-btn" aria-label="Vibrácie pri odpovediach" '
@@ -6191,23 +6611,23 @@ function runSelftest(){
   check("detský čas je jedna konštanta 15 s (engine aj popisy)",
     KIDS_ANSWER_MS===15000 && TIMING.kidsAnswerMs===15000);
   check("odkaz pre hostí nesie cache-bust, protokol aj broker",
-    /\?v=14#room=ps3-test&p=2&t=m&b=1$/.test(inviteUrlFor("ps3-test",1,"mqtt")));
+    /\?v=15#room=ps3-test&p=2&t=m&b=1$/.test(inviteUrlFor("ps3-test",1,"mqtt")));
   check("odkaz na vlastný server nesie &t=s",
-    /\?v=14#room=ps3-test&p=2&t=s$/.test(inviteUrlFor("ps3-test",null,"server")));
+    /\?v=15#room=ps3-test&p=2&t=s$/.test(inviteUrlFor("ps3-test",null,"server")));
   check("pozvánka je vždy kanonická verejná adresa, aj z cudzieho originu",
     inviteUrlFor("ps3-test",null,"server")===
-      "https://filipacko.github.io/3-sekundy-slavy/?v=14#room=ps3-test&p=2&t=s" &&
+      "https://filipacko.github.io/3-sekundy-slavy/?v=15#room=ps3-test&p=2&t=s" &&
     inviteUrlFor("ps3-test",1,"mqtt").indexOf(
-      "https://filipacko.github.io/3-sekundy-slavy/?v=14#room=")===0 &&
-    PUBLIC_GAME_URL==="https://filipacko.github.io/3-sekundy-slavy/?v=14");
+      "https://filipacko.github.io/3-sekundy-slavy/?v=15#room=")===0 &&
+    PUBLIC_GAME_URL==="https://filipacko.github.io/3-sekundy-slavy/?v=15");
   check("mimo verejného originu je vytvorenie miestnosti zablokované",
     canCreateRoomHere("https://nieco.metaaiivm.com")===false &&
     canCreateRoomHere("null")===false &&
     canCreateRoomHere("")===false &&
     canCreateRoomHere("https://filipacko.github.io")===true);
-  check("varovanie mimo verejnej adresy nesie tlačidlo na v14",
+  check("varovanie mimo verejnej adresy nesie tlačidlo na v15",
     publicGameWarningHtml("public-game-warning").indexOf(
-      'href="https://filipacko.github.io/3-sekundy-slavy/?v=14"')>=0);
+      'href="https://filipacko.github.io/3-sekundy-slavy/?v=15"')>=0);
   renderHome();
   check("domov: popis detského kola hovorí 15 sekúnd na odpoveď",
     app.innerHTML.indexOf("na odpoveď je 15 sekúnd")>=0);
@@ -6278,14 +6698,14 @@ function runSelftest(){
     /* Uložené vlastné okruhy prežijú načítanie novej verzie:
        ulož, zahoď cache (ako nové načítanie stránky), načítaj. */
     var origCats=loadCustomCategories();
-    var probe=[{ id:"custom-probe-v14", name:"Detská hudba", kids:true,
+    var probe=[{ id:"custom-probe-v15", name:"Detská hudba", kids:true,
       tracks:[{ artist:"Paci Pac", title:"Traktor", year:2021,
                 id:"1594482346", provider:"a", country:"SK" }] }];
     saveCustomCategories(probe);
     customCatsCache=null;
     var reloaded=loadCustomCategories();
     check("uložený vlastný okruh prežije nové načítanie verzie",
-      reloaded.length===1 && reloaded[0].id==="custom-probe-v14" &&
+      reloaded.length===1 && reloaded[0].id==="custom-probe-v15" &&
       reloaded[0].kids===true && reloaded[0].tracks.length===1 &&
       reloaded[0].tracks[0].title==="Traktor");
     saveCustomCategories(origCats);
@@ -6859,7 +7279,7 @@ function runSelftest(){
       check("prepnutie na záložný broker vytvorí miestnosť",
         !!S.engine && S.brokerIdx===1);
       check("pozvánka nesie cache-bust, protokol, broker a 128-bitové ID",
-        /^https:\/\/filipacko\.github\.io\/3-sekundy-slavy\/\?v=14#room=[0-9a-f]{32}&p=2&t=m&b=1$/.test(S.inviteUrl));
+        /^https:\/\/filipacko\.github\.io\/3-sekundy-slavy\/\?v=15#room=[0-9a-f]{32}&p=2&t=m&b=1$/.test(S.inviteUrl));
       check("QR kód sa vytvoril bez CDN",
         !!($("#qr-wrap") && $("#qr-wrap").innerHTML.indexOf("<svg")>=0));
       /* 4. výpadok brokera hostiteľa v lobby: banner, miestnosť
@@ -7210,6 +7630,212 @@ function runSelftest(){
     });
   });
 
+
+  step(function(){
+    /* Úprava existujúcich okruhov (v15): vlastný okruh priamo,
+       vstavaná kategória ako vlastná kópia, zrušenie bez uloženia
+       nič nemení, detský režim kópie zostáva, minimum pesničiek,
+       doplnenie z frázy pridáva a neprepisuje. */
+    var origCats=loadCustomCategories();
+    var origSel=homeSel.categories.slice();
+    var tracks=[];
+    for (var i=0;i<12;i++)
+      tracks.push({ artist:"TestInterpret "+i, title:"TestPesnička "+i,
+                    year:2000+i, id:"910000"+i, country:"SK", provider:"a" });
+    saveCustomCategories([{ id:"custom-edit-test", name:"Pôvodný okruh",
+                            tracks:tracks }]);
+    homeSel.categories=["sk-klasiky"];
+    renderHome();
+    check("domov: tlačidlo ✎ Upraviť pri každom okruhu vrátane vstavaných",
+      app.querySelectorAll("[data-edit-cat]").length===CATEGORIES.length+1 &&
+      !!app.querySelector('[data-edit-cat="detske-pesnicky"]') &&
+      !!app.querySelector('[data-edit-cat="custom-edit-test"]'));
+    app.querySelector('[data-edit-cat="cs-hity"]').click();
+    check("ťuk na Upraviť nevyberie ani nezruší okruh vo výbere",
+      homeSel.categories.join()==="sk-klasiky" &&
+      customEdit && customEdit.sourceBuiltinId==="cs-hity");
+    $("#custom-cancel-btn").click();
+    check("zrušenie úpravy vstavanej kategórie nevytvorí kópiu",
+      !customEdit && loadCustomCategories().length===1 &&
+      homeSel.categories.join()==="sk-klasiky");
+    /* vlastný okruh: filter, odstránenie + vrátenie, pridanie, zrušenie */
+    renderCustomEditor("custom-edit-test");
+    check("editor vlastného okruhu: zoznam, filter, Uložiť aj Zrušiť",
+      app.innerHTML.indexOf("TestInterpret 0")>=0 &&
+      !!$("#custom-filter") && !!$("#custom-save-btn") &&
+      !!$("#custom-cancel-btn") && !!$("#custom-duplicate-btn") &&
+      !!$("#custom-delete-btn"));
+    $("#custom-name").value="Premenovaný okruh";
+    $("#custom-name").dispatchEvent(new Event("input",{ bubbles:true }));
+    $("#custom-filter").value="TestInterpret 3";
+    $("#custom-filter").dispatchEvent(new Event("input",{ bubbles:true }));
+    check("filter v zozname pesničiek nájde len zhodu",
+      document.querySelectorAll("#track-list .custom-row").length===1 &&
+      $("#track-list").innerHTML.indexOf("TestPesnička 3")>=0);
+    $("#custom-filter").value="";
+    $("#custom-filter").dispatchEvent(new Event("input",{ bubbles:true }));
+    document.querySelector('[data-remove-track="0"]').click();
+    check("odstránenie pesničky ponúkne vrátenie späť",
+      customEdit.tracks.length===11 && !!$("#custom-undo-remove"));
+    $("#custom-undo-remove").click();
+    check("vrátenie späť obnoví pesničku na pôvodnom mieste",
+      customEdit.tracks.length===12 && customEdit.tracks[0].id==="9100000");
+    document.querySelector('[data-remove-track="0"]').click();
+    customEdit.results=[
+      { artist:"Nový Interpret", title:"Nová pesnička", year:2024,
+        id:"9200001", country:"SK", provider:"a" },
+      tracks[1] ];
+    drawCustomEditor();
+    document.querySelector('[data-add-track="0"]').click();
+    check("pridanie vyhľadaním: nová pesnička pribudne, duplicita je zablokovaná",
+      customEdit.tracks.length===12 &&
+      customEdit.tracks.some(function(t){ return t.id==="9200001"; }) &&
+      document.querySelector('[data-add-track="1"]').disabled);
+    $("#custom-cancel-btn").click();
+    check("odchod s neuloženými zmenami sa pýta na potvrdenie",
+      !$("#confirm-overlay").classList.contains("hidden") &&
+      $("#confirm-title").textContent.indexOf("neuložené")>=0);
+    $("#confirm-yes").click();
+    var stored=customCategoryById("custom-edit-test");
+    check("zrušenie bez uloženia nič nemení",
+      !customEdit && stored.name==="Pôvodný okruh" &&
+      stored.tracks.length===12 && stored.tracks[0].id==="9100000" &&
+      !stored.tracks.some(function(t){ return t.id==="9200001"; }));
+    /* úprava + uloženie + reload */
+    renderCustomEditor("custom-edit-test");
+    $("#custom-name").value="Upravený okruh";
+    $("#custom-name").dispatchEvent(new Event("input",{ bubbles:true }));
+    document.querySelector('[data-remove-track="0"]').click();
+    customEdit.results=[{ artist:"Nový Interpret", title:"Nová pesnička",
+      year:2024, id:"9200001", country:"SK", provider:"a" }];
+    drawCustomEditor();
+    document.querySelector('[data-add-track="0"]').click();
+    $("#custom-save-btn").click();
+    customCatsCache=null;
+    stored=customCategoryById("custom-edit-test");
+    check("upravený vlastný okruh sa uloží a prežije reload",
+      stored.name==="Upravený okruh" && stored.tracks.length===12 &&
+      stored.tracks.some(function(t){ return t.id==="9200001"; }) &&
+      !stored.tracks.some(function(t){ return t.id==="9100000"; }) &&
+      categoryCount("custom-edit-test")===12 &&
+      homeSel.categories.indexOf("custom-edit-test")>=0);
+    renderHome();
+    check("počet po úprave sedí na chipe aj vo výbere",
+      app.innerHTML.indexOf("Upravený okruh")>=0 &&
+      app.innerHTML.indexOf("vlastný · 12")>=0);
+    /* duplikovanie a zmazanie kópie v editore */
+    renderCustomEditor("custom-edit-test");
+    $("#custom-duplicate-btn").click();
+    var copy=loadCustomCategories().find(function(c){
+      return c.id!=="custom-edit-test"; });
+    check("duplikovanie vytvorí kópiu a originál nemení",
+      !!copy && copy.name.indexOf("(kópia)")>=0 &&
+      copy.tracks.length===12 &&
+      customCategoryById("custom-edit-test").name==="Upravený okruh");
+    renderCustomEditor(copy.id);
+    $("#custom-delete-btn").click();
+    $("#confirm-yes").click();
+    check("zmazanie vlastného okruhu v editore s potvrdením",
+      !customCategoryById(copy.id) &&
+      loadCustomCategories().length===1);
+    /* vstavané Detské pesničky: úprava = vlastná kópia, detský režim */
+    var builtinCount=categoryCount("detske-pesnicky");
+    var catalogBefore=TRACKS.length;
+    homeSel.categories=["detske-pesnicky"];
+    renderCustomEditor("detske-pesnicky");
+    check("úprava vstavanej kategórie otvorí kópiu „(moje)“ a jasne to napíše",
+      customEdit.name==="Detské pesničky (moje)" &&
+      customEdit.kids===true && customEdit.tracks.length===builtinCount &&
+      app.innerHTML.indexOf("Pôvodná vstavaná kategória zostáva nedotknutá")>=0 &&
+      !loadCustomCategories().some(function(c){
+        return c.name==="Detské pesničky (moje)"; }));
+    document.querySelector('[data-remove-track="0"]').click();
+    customEdit.results=[{ artist:"Neznámy interpret", title:"Fúľa bakaná",
+      year:2024, id:"9300001", country:"SK", provider:"a" }];
+    drawCustomEditor();
+    document.querySelector('[data-add-track="0"]').click();
+    check("detská pesnička bez motívu: editor na to upozorní",
+      customEdit.noticeWarn &&
+      app.innerHTML.indexOf("rozpoznateľný motív")>=0);
+    $("#custom-save-btn").click();
+    var kidsCopy=loadCustomCategories().find(function(c){
+      return c.name==="Detské pesničky (moje)"; });
+    check("kópia detských pesničiek: uložená, detský režim, originál nedotknutý",
+      !!kidsCopy && kidsCopy.kids===true &&
+      kidsCopy.tracks.length===builtinCount &&
+      categoryCount("detske-pesnicky")===builtinCount &&
+      TRACKS.length===catalogBefore &&
+      homeSel.categories.indexOf(kidsCopy.id)>=0 &&
+      homeSel.categories.indexOf("detske-pesnicky")<0);
+    var gsK=[];
+    var ek2=makeRoom({ hostName:"HostK2", categories:[kidsCopy.id],
+      customCategories:[kidsCopy], mode:"free", songCount:2 }, gsK);
+    check("lobby nesie počet pesničiek upraveného okruhu",
+      ek2.state().categoryCounts[kidsCopy.id]===kidsCopy.tracks.length &&
+      ek2.state().categoryNames[kidsCopy.id]==="Detské pesničky (moje)");
+    ek2.close();
+    /* minimum pesničiek */
+    saveCustomCategories(loadCustomCategories().concat([
+      { id:"custom-small-test", name:"Malý okruh", tracks:tracks.slice(0,3) }]));
+    var small=circlesBelowMinimum(["custom-small-test"]);
+    check("okruh pod minimom: hláška povie, koľko chýba",
+      small.length===1 && small[0].missing===7 &&
+      belowMinimumText(small).indexOf("chýba ešte 7")>=0);
+    renderCustomEditor("custom-small-test");
+    check("malý okruh sa nedá uložiť, kým nechýba doplnenie",
+      $("#custom-save-btn").disabled &&
+      app.innerHTML.indexOf("chýba ešte 7")>=0);
+    $("#custom-cancel-btn").click();
+    var gsS=[];
+    var es=makeRoom({ hostName:"HostS", categories:["custom-small-test"],
+      customCategories:[{ id:"custom-small-test", name:"Malý okruh",
+                          tracks:tracks.slice(0,3) }],
+      mode:"free", songCount:2 }, gsS);
+    var startErr=es.startGame();
+    check("malý okruh hru neodštartuje a povie, koľko chýba",
+      !!startErr && startErr.indexOf("chýba ešte 7")>=0);
+    es.close();
+    /* doplnenie z frázy: pridáva, neprepisuje, dedupe */
+    renderCustomEditor("custom-edit-test");
+    var beforeIds=customEdit.tracks.map(function(t){ return t.id; });
+    var origJsonp2=jsonp;
+    jsonp=function(){
+      var results=[{ trackId:9100001, previewUrl:"https://x/dup",
+        artistName:"TestInterpret 1", trackName:"TestPesnička 1",
+        releaseDate:"2001-01-01", trackTimeMillis:200000, kind:"song" }];
+      for (var j=0;j<5;j++)
+        results.push({ trackId:940000+j, previewUrl:"https://x/"+j,
+          artistName:"Doplnený Interpret "+j, trackName:"Doplnená "+j,
+          releaseDate:"2020-01-01", trackTimeMillis:200000, kind:"song" });
+      return Promise.resolve({ results:results });
+    };
+    $("#custom-phrase").value="svetové hity all time";
+    generateCustomFromPhrase();
+    return waitFor(function(){
+      return customEdit && !customEdit.generating &&
+        (customEdit.genNote || customEdit.genError);
+    }, 15000).then(function(){
+      jsonp=origJsonp2;
+      var ids=customEdit.tracks.map(function(t){ return String(t.id); });
+      check("doplnenie z frázy pridá nové a pôvodné neprepíše",
+        customEdit.tracks.length===beforeIds.length+5 &&
+        beforeIds.every(function(id,i){ return ids[i]===String(id); }) &&
+        customEdit.genNote.indexOf("pribudlo 5")>=0 &&
+        ids.filter(function(id){ return id==="9100001"; }).length===1);
+      $("#custom-cancel-btn").click();
+      $("#confirm-yes").click();
+      check("neuložené doplnenie sa zrušením zahodí",
+        customCategoryById("custom-edit-test").tracks.length===12);
+      saveCustomCategories(origCats);
+      homeSel.categories=origSel;
+      renderHome();
+    }).catch(function(err){
+      jsonp=origJsonp2;
+      saveCustomCategories(origCats);
+      homeSel.categories=origSel;
+      throw err;
+    });
+  });
 
   step(function(){
     /* Generovanie okruhu z frázy: plán vyhľadávaní, veľa skladieb,

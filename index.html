@@ -330,7 +330,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
    začiatku pesničky.
    ============================================================ */
 
-var GAME_VERSION = "v12 · 28. 12. 2026";
+var GAME_VERSION = "v13 · 28. 12. 2026";
 /* Verzia protokolu miestnosti. Nesie ju pozvánka (&p=), hello/join
    aj odpovede hostiteľa. Hosť so staršou stránkou z cache dostane
    jasnú hlášku a obnovenie stránky, nie tiché zlyhanie. Protokol 2
@@ -348,12 +348,16 @@ var CATEGORIES = [
 /* [kategória, interpret, názov, rok, poskytovateľ a/d, ID ukážky, krajina Apple] */
 var TRACKS = [[1,"Abraxas","Karel drogy nebere",1982,"a","1387658391","SK"],[1,"Alkehol","Na zdraví",1992,"d","58816161",""],[1,"Burma Jones","Samba v kapkách deště",1993,"a","1443525377","SK"],[1,"Buty","František",1994,"a","457369221","SK"],[1,"Buty","Krtek",1999,"a","457369211","SK"],[1,"Chinaski","1. signální",1999,"a","1443380403","SK"],[1,"Chinaski","Klára",1997,"a","1443926323","SK"],[1,"Hana Zagorová","Biograf láska",1982,"a","463999385","SK"],[1,"Hana Zagorová","Studánko stříbrná",0,"a","464220750","SK"],[1,"Helena Vondráčková","Dlouhá noc",2000,"a","1443627775","SK"],[1,"Helena Vondráčková","Sladké mámení",1982,"a","1386005199","SK"],[1,"Horkýže Slíže","Mám v piči na lehátku",1997,"a","692547761","SK"],[1,"Iné Kafe","Ráno",1999,"a","1533367277","SK"],[1,"Iveta Bartošová","Dva roky prázdnin",1986,"a","692585992","SK"],[1,"Iveta Bartošová","Tři oříšky",0,"a","734628738","SK"],[1,"Jaromír Nohavica","Dokud se zpívá",1988,"a","688845815","SK"],[1,"Jaromír Nohavica","Tři čuníci",0,"a","693137858","SK"],[1,"Kabát","Colorado",1994,"a","693547031","SK"],[1,"Kabát","Moderní děvče",1991,"a","688337659","SK"],[1,"Kabát","Žízeň",1992,"a","1645224682","SK"],[1,"Karel Gott","Jdi za štěstím",1979,"a","1386345243","SK"],[1,"Karel Gott","Když muž se ženou snídá",0,"d","500581352",""],[1,"Karel Gott","Včelka Mája",1975,"d","503296432",""],[1,"Katapult","Až",1978,"a","690491372","SK"],[1,"Katapult","Hlupák váhá",1978,"a","1386742893","SK"],[1,"Lucie","Amerika",1994,"a","1444011184","SK"],[1,"Lucie","Medvídek",1998,"a","1443997159","SK"],[1,"Lucie","Černí andělé",1991,"a","1444014806","SK"],[1,"Lucie","Šrouby do hlavy",1990,"a","1443746406","SK"],[1,"Lucie Bílá","Láska je láska",1992,"a","734733059","SK"],[1,"Lucie Bílá","Most přes minulost",1998,"a","734732945","SK"],[1,"Lunetic","Máma",1998,"a","1442573879","SK"],[1,"Marie Rottrová","Lásko, voníš deštěm",1976,"a","1386180491","SK"],[1,"Michal David","Decibely lásky",1985,"a","1292275123","SK"],[1,"Michal David","Nonstop",1984,"a","1442643359","SK"],[1,"Michal David","Pár přátel",1985,"a","1385983697","SK"],[1,"Mňága a Žďorp","Hodinový hotel",1991,"a","734865098","SK"],[1,"Olympic","Jasná zpráva",1981,"a","1384678680","SK"],[1,"Olympic","Okno mé lásky",1982,"a","1702023234","SK"],[1,"Olympic","Osmý den",1981,"a","1384678167","SK"],[1,"Olympic","Želva",1967,"a","1387502780","SK"],[1,"Pražský výběr","Pražákům, těm je hej",1988,"a","1385992052","SK"],[1,"Shalom","Léto měsíců",1992,"a","689294889","SK"],[1,"Stanislav Hložek","Holky z naší školky",1982,"d","501089072",""],[1,"Turbo","Chtěl jsem mít",1985,"a","1384668381","SK"],[1,"Věra Špinarová","Jednoho dne se vrátíš",1976,"a","1387602729","SK"],[1,"Wanastowi Vjecy","Kouzlo",1991,"a","1452800241","SK"],[1,"Wanastowi Vjecy","Sbírka zvadlejch růží",1997,"a","1443350222","SK"],[1,"Žlutý pes","Sametová",1994,"a","1794311037","SK"],[5,"50 Cent","In Da Club",2003,"a","1440877090","SK"],[5,"Adele","Chasing Pavements",2008,"a","295832771","SK"],[5,"Alicia Keys","Fallin'",2001,"a","256937038","SK"],[5,"Amy Winehouse","Back to Black",2006,"a","1440856228","SK"],[5,"Amy Winehouse","Rehab",2006,"a","1440856220","SK"],[5,"Arctic Monkeys","I Bet You Look Good on the Dancefloor",2005,"a","111153391","SK"],[5,"Avril Lavigne","Complicated",2002,"a","315025823","SK"],[5,"Avril Lavigne","Sk8er Boi",2002,"a","315025826","SK"],[5,"Basshunter","Now You're Gone",2007,"a","273419951","SK"],[5,"Beyoncé","Crazy in Love",2003,"a","250776858","SK"],[5,"Beyoncé","Halo",2008,"a","295784003","SK"],[5,"Black Eyed Peas","I Gotta Feeling",2009,"a","1440773907","SK"],[5,"Black Eyed Peas","Where Is the Love?",2003,"a","1615142635","SK"],[5,"Britney Spears","Toxic",2004,"a","251948354","SK"],[5,"Cascada","Everytime We Touch",2006,"a","355161005","SK"],[5,"Coldplay","Clocks",2002,"a","1363971995","SK"],[5,"Coldplay","Viva la Vida",2008,"a","1122778616","SK"],[5,"Coldplay","Yellow",2000,"a","1122782283","SK"],[5,"Daft Punk","One More Time",2000,"a","697401641","SK"],[5,"Daniel Powter","Bad Day",2005,"a","63816165","SK"],[5,"Duffy","Mercy",2008,"a","1446776993","SK"],[5,"Eminem","Lose Yourself",2002,"a","1440903439","SK"],[5,"Eminem","Stan",2000,"d","1109730",""],[5,"Eminem","Without Me",2002,"a","1440821643","SK"],[5,"Franz Ferdinand","Take Me Out",2004,"a","315844084","SK"],[5,"Gorillaz","Feel Good Inc.",2005,"a","850583586","SK"],[5,"Green Day","Boulevard of Broken Dreams",2004,"d","427638182",""],[5,"Gwen Stefani","Hollaback Girl",2005,"a","1491226770","SK"],[5,"James Blunt","You're Beautiful",2005,"a","714601673","US"],[5,"Jason Mraz","I'm Yours",2008,"a","277635828","SK"],[5,"Jay-Z","Empire State of Mind",2009,"d","90533119",""],[5,"John Legend","Ordinary People",2004,"a","1451363345","SK"],[5,"Justin Timberlake","Cry Me a River",2002,"a","252606592","SK"],[5,"Justin Timberlake","SexyBack",2006,"a","400946435","SK"],[5,"Kanye West","Gold Digger",2005,"d","1184309",""],[5,"Kanye West","Stronger",2007,"a","1442846328","SK"],[5,"Katy Perry","Hot n Cold",2008,"a","1692814830","SK"],[5,"Katy Perry","I Kissed a Girl",2008,"a","1692814823","SK"],[5,"Kelly Clarkson","Since U Been Gone",2004,"a","259987993","SK"],[5,"Kylie Minogue","Can't Get You Out of My Head",2001,"a","726320692","SK"],[5,"Lady Gaga","Just Dance",2008,"d","734508732",""],[5,"Lady Gaga","Poker Face",2008,"a","1443286882","SK"],[5,"Las Ketchup","Aserejé",2002,"a","1807858077","SK"],[5,"Leona Lewis","Bleeding Love",2007,"a","295764686","SK"],[5,"Linkin Park","In the End",2001,"a","1526170285","SK"],[5,"Linkin Park","Numb",2003,"a","590423552","SK"],[5,"Madonna","Hung Up",2005,"a","91989806","SK"],[5,"Maroon 5","This Love",2004,"a","1440851719","SK"],[5,"Modjo","Lady (Hear Me Tonight)",2000,"a","692624266","SK"],[5,"Natasha Bedingfield","Unwritten",2004,"a","430514893","SK"],[5,"Nelly","Hot in Herre",2002,"a","1440735156","SK"],[5,"Norah Jones","Don't Know Why",2002,"a","1624173757","SK"],[5,"O-Zone","Dragostea Din Tei",2003,"a","1489788618","SK"],[5,"Outkast","Hey Ya!",2003,"a","1774799818","SK"],[5,"Rihanna","Umbrella",2007,"d","925106",""],[5,"Robbie Williams","Feel",2002,"a","727506071","SK"],[5,"Shakira","Hips Don't Lie",2006,"a","1817217063","SK"],[5,"Shakira","Whenever, Wherever",2001,"a","188261029","SK"],[5,"Sophie Ellis-Bextor","Murder on the Dancefloor",2001,"a","1443920952","SK"],[5,"The Killers","Mr. Brightside",2004,"a","1440717826","SK"],[5,"Timbaland","Apologize",2007,"d","646330622",""],[5,"U2","Beautiful Day",2000,"a","1530603400","SK"],[5,"Usher","Yeah!",2004,"a","386153478","SK"],[3,"Abradab","Miasto jest nasze",2004,"d","1376036932",""],[3,"Abradab","Rapowe ziarno 2",0,"a","1568160521","SK"],[3,"Ascetoholix","Na spidzie",0,"a","1435792015","SK"],[3,"DonGuralEsko","Kolor purpury",2002,"d","2410122095",""],[3,"Eldo","Chodź ze mną",2001,"a","948220357","SK"],[3,"Eldo","Granice",2001,"a","591788491","SK"],[3,"Eldo","Opowieść o tym, co tu dzieje się naprawdę",0,"a","990991141","SK"],[3,"Fenomen","Szansa",2001,"a","1708915778","SK"],[3,"Fisz","Polepiony",0,"a","1771059362","SK"],[3,"Grammatik","Friko",2000,"d","2553765062",""],[3,"Grammatik","Każdy ma chwilę",0,"d","2553765072",""],[3,"Hemp Gru","Nienawiść",2006,"d","1369168082",""],[3,"Hemp Gru","Życie Warszawy",2006,"d","1369168152",""],[3,"Kaliber 44","Film",1998,"d","121737116",""],[3,"Kaliber 44","Moja obawa",1996,"a","1098875032","SK"],[3,"Kaliber 44","Plus i minus",1998,"a","1098875031","SK"],[3,"Kaliber 44","Psychoza",1998,"a","1098875023","SK"],[3,"Kasta","Peryferie",0,"d","2514032471",""],[3,"Mezo","Aniele",2003,"d","2453802525",""],[3,"Mezo","Sacrum",2003,"a","1689763947","SK"],[3,"Molesta","Kto jest kto",0,"a","905819956","SK"],[3,"Molesta","Miejskie bagno",1998,"a","905819951","SK"],[3,"Molesta","Osiedlowe akcje",2000,"d","3330355",""],[3,"Molesta","Tak miało być",2000,"d","965633942",""],[3,"Molesta","Wiedziałem że tak będzie",1998,"d","3330348",""],[3,"Mor W.A.","Idź za ciosem",2000,"d","3330437",""],[3,"O.S.T.R.","Kochana Polsko",2006,"a","1459408850","SK"],[3,"O.S.T.R.","Mówiłaś mi",0,"d","2797626772",""],[3,"O.S.T.R.","Tabasko",2002,"d","2797627002",""],[3,"Paktofonika","Chwile ulotne",2000,"a","1442249453","SK"],[3,"Paktofonika","Ja to ja 2",2000,"a","1442771869","SK"],[3,"Paktofonika","Jestem Bogiem",2000,"d","1170562002",""],[3,"Paktofonika","Nowiny",2000,"d","1170561982",""],[3,"Paktofonika","Priorytety",2000,"a","1442249238","SK"],[3,"Paktofonika","Rób co chcesz",2000,"d","1170562022",""],[3,"Paktofonika","W moich kręgach",2000,"d","1170562032",""],[3,"Paluch","Bez strachu",2014,"d","3254158251",""],[3,"Peja","Jest jedna rzecz",0,"d","2450344945",""],[3,"Pezet","Ukryty w mieście krzyk",2004,"d","3520998081",""],[3,"Płomień 81","Powiedz na osiedlu",2000,"d","3515338521",""],[3,"Płomień 81","To są nasze dni",1999,"d","1981977147",""],[3,"Rahim","Wiersz",2001,"a","633575503","SK"],[3,"Slums Attack","Głucha noc",1998,"a","1708019391","SK"],[3,"Slums Attack","Szacunek ludzi ulicy",2000,"d","2409344935",""],[3,"Tede","Drin za drinem",2001,"d","1981984817",""],[3,"Tede","Wielkie Joł",0,"d","2063665937",""],[3,"Trzeci Wymiar","Dla mnie masz stajla",2003,"a","962749213","SK"],[3,"Trzeci Wymiar","Skamieniali",2003,"d","94076678",""],[3,"Vienio","To dla moich ludzi",2002,"d","3213483",""],[3,"WWO","Uważaj jak tańczysz",2002,"d","1375224162",""],[3,"WWO","W wyjątkowych okolicznościach",2002,"d","1375224072",""],[3,"WWO","Życie depcze wyobraźnię",2005,"d","1375221342",""],[3,"Warszafski Deszcz","Aluminium",1999,"d","1981985417",""],[3,"ZIP Skład","Być sobą",1999,"d","1374767492",""],[3,"Łona","Rozmowa",0,"a","1212330355","SK"],[0,"Desmod","Vyrobená pre mňa",0,"a","1443127960","SK"],[0,"Elán","Bosorka",1991,"a","1610600447","SK"],[0,"Elán","Fero",1994,"a","1610601732","SK"],[0,"Elán","Kráľovná bielych tenisiek",1982,"a","1610603783","SK"],[0,"Elán","Nie sme zlí",1982,"a","1610600565","SK"],[0,"Elán","Sestrička z Kramárov",0,"a","1610598785","SK"],[0,"Elán","Stužková",1985,"a","1610603779","SK"],[0,"Elán","Tanečnice z Lúčnice",0,"a","1610601403","SK"],[0,"Elán","Zanedbaný sex",1988,"a","290170497","SK"],[0,"Elán","Čaba, neblázni",0,"a","1610596143","SK"],[0,"Hex","Keď sme sami",1999,"a","1707829025","SK"],[0,"Hex","V piatok podvečer",1997,"a","1707838029","SK"],[0,"IMT Smile","Nepoznám",1998,"d","1675045047",""],[0,"IMT Smile","Opri sa o mňa",1998,"d","6954002",""],[0,"IMT Smile","Veselá pesnička",2003,"d","75300893",""],[0,"IMT Smile","Ľudia nie sú zlí",2000,"d","6945197",""],[0,"Marika Gombitová","Koloseum",1987,"a","1533354252","SK"],[0,"Marika Gombitová","Vyznanie",1979,"a","1533357170","SK"],[0,"Marika Gombitová","Územie zázrakov",0,"a","1533350958","SK"],[0,"Miro Žbirka","22 dní",1984,"a","1533353410","SK"],[0,"Miro Žbirka","Atlantída",1982,"a","1533351672","SK"],[0,"Miro Žbirka","Balada o poľných vtákoch",1984,"a","1533355803","SK"],[0,"Miro Žbirka","Biely kvet",1980,"a","1533351204","SK"],[0,"Miro Žbirka","V slepých uličkách",0,"a","1533355611","SK"],[0,"Modus","Malý veľký vlak",0,"a","1533349938","SK"],[0,"Modus","Úsmev",0,"a","1533350768","SK"],[0,"No Name","Ty a tvoja sestra",2000,"a","1442545289","SK"],[0,"No Name","Žily",1998,"a","1442544683","SK"],[0,"Pavol Hammel","Medulienka",0,"d","1091372062",""],[0,"Peha","Slnečná balada",1999,"a","464838188","SK"],[0,"Peha","Spomaľ",2001,"a","1442804056","SK"],[0,"Peter Nagy","Láska je tu s vami",1986,"a","1533353666","SK"],[0,"Peter Nagy","Profesor Indigo",1984,"a","1533348934","SK"],[0,"Polemic","Komplikovaná",2000,"a","456488553","SK"],[0,"Richard Müller","Milovanie v daždi",1999,"a","1442237239","SK"],[0,"Richard Müller","Po schodoch",1989,"a","1443012339","SK"],[0,"Team","Držím ti miesto",1990,"a","1533367345","SK"],[0,"Team","Prievan v peňaženke",1990,"a","1533365682","SK"],[0,"Team","Reklama na ticho",0,"a","1533365797","SK"],[0,"Team","Severanka",0,"a","1533367344","SK"],[0,"Tublatanka","Dnes",1985,"a","1533361695","SK"],[0,"Tublatanka","Láska, drž ma nad hladinou",1986,"a","1533363920","SK"],[0,"Tublatanka","Pravda víťazí",1988,"a","1533363917","SK"],[0,"Tublatanka","Skúsime to cez vesmír",1985,"a","1533361694","SK"],[0,"Vidiek","Nechajte si ju",0,"a","1533367245","SK"],[4,"Chaozz","Policijé",1997,"d","72572376",""],[4,"Chaozz","Televize",1996,"a","1444035412","SK"],[4,"Chaozz","Vodopády",1996,"a","1443624148","SK"],[4,"DMS","Kardio",0,"d","1008085352",""],[4,"Ego","Žijeme len raz",2012,"d","2015303577",""],[4,"Ektor","Loket z vokna",2011,"d","1133224962",""],[4,"Gipsy.cz","Romano hip hop",2006,"a","251106786","SK"],[4,"H16","Ide karta",2008,"d","3480221",""],[4,"H16","Kvalitný materiál",2006,"d","3480211",""],[4,"H16","Nech ti nejebe 2",2006,"d","3480210",""],[4,"Indy & Wich","My 3",2002,"a","1442321393","SK"],[4,"Kali","Nejsom ten pravý",0,"d","1878493907",""],[4,"Kontrafakt","E.R.A.",2004,"d","3135374921",""],[4,"Kontrafakt","Keď jazdíme my",2004,"a","1783541637","SK"],[4,"Kontrafakt","Moji ľudia",2007,"d","3135374981",""],[4,"Kontrafakt","Stokujeme vonku",2003,"a","1783574833","SK"],[4,"Kontrafakt","Život je boj",2007,"d","3525206",""],[4,"Lipo","Ležím v tvé blízkosti",2008,"a","693556016","SK"],[4,"Majk Spirit","Hviezdy",0,"d","3180797741",""],[4,"Majk Spirit","Primetime",2011,"d","3180074431",""],[4,"Majk Spirit","Sen",2011,"d","3180797621",""],[4,"Momo","Aleluja",0,"a","1890415338","SK"],[4,"Orion","Teritorium",2003,"d","2654494512",""],[4,"PSH","Můj rap můj svět",2001,"d","1982712957",""],[4,"PSH","Praha",2001,"d","2654601132",""],[4,"PSH","Smíchov-Újezd",0,"d","2654606732",""],[4,"Paulie Garand","Nirvana",2013,"d","1225790392",""],[4,"Pil C","Apatia",0,"d","424035032",""],[4,"Pio Squad","Chtěl bych",2003,"a","909815992","SK"],[4,"Prago Union","Myšlenkovej pochod",0,"a","688884751","SK"],[4,"Rest","Panáky na zem",2010,"d","1157948762",""],[4,"Rytmus","Bengoro",2006,"d","3058482461",""],[4,"Rytmus","Technotronic Flow",2009,"d","3028526401",""],[4,"Rytmus","Verejný nepriateľ",2006,"d","2945659691",""],[4,"Rytmus","Zlatokopky",2009,"d","2945659701",""],[4,"Separ","Pirát",0,"d","1008052042",""],[4,"Sergei Barracuda","Antarktida",0,"d","3563268161",""],[4,"Sima","Spolu",0,"d","2287083067",""],[4,"Strapo","Daj peňáz",2012,"d","4087755631",""],[4,"Vec","Turista",2008,"a","688358915","SK"],[4,"Vladimir 518","Děti prázdnoty",0,"d","2654540852",""],[2,"2 Unlimited","No Limit",1993,"a","1537984200","SK"],[2,"2Pac","California Love",1995,"d","1285010242",""],[2,"Ace of Base","All That She Wants",1992,"a","293814576","SK"],[2,"Aerosmith","I Don't Want to Miss a Thing",1998,"a","217271368","SK"],[2,"Alanis Morissette","Ironic",1996,"a","1051426172","SK"],[2,"Aqua","Barbie Girl",1997,"a","1443758761","SK"],[2,"Backstreet Boys","Everybody (Backstreet's Back)",1997,"a","533020725","SK"],[2,"Bon Jovi","Always",1994,"a","1423285054","SK"],[2,"Britney Spears","...Baby One More Time",1998,"a","273143820","SK"],[2,"Bryan Adams","(Everything I Do) I Do It for You",1991,"a","1440784715","SK"],[2,"Cappella","U Got 2 Let the Music",1993,"a","364629664","SK"],[2,"Cher","Believe",1998,"a","73273491","SK"],[2,"Christina Aguilera","Genie in a Bottle",1999,"a","1308542773","SK"],[2,"Coolio","Gangsta's Paradise",1995,"a","1206676136","SK"],[2,"Corona","The Rhythm of the Night",1993,"a","1821144998","SK"],[2,"Culture Beat","Mr. Vain",1993,"a","505455655","SK"],[2,"Céline Dion","My Heart Will Go On",1997,"a","1745568934","SK"],[2,"Depeche Mode","Enjoy the Silence",1990,"a","1174246889","SK"],[2,"Dr. Alban","It's My Life",1992,"a","1614485758","SK"],[2,"Eiffel 65","Blue (Da Ba Dee)",1998,"a","257425447","SK"],[2,"Eminem","My Name Is",1999,"a","1440723327","SK"],[2,"Guns N' Roses","November Rain",1992,"a","1440896193","SK"],[2,"Haddaway","What Is Love",1993,"a","1731384547","SK"],[2,"Ice MC","Think About the Way",1994,"a","1821306809","SK"],[2,"La Bouche","Be My Lover",1995,"a","215933368","SK"],[2,"Lou Bega","Mambo No. 5 (A Little Bit Of...)",1999,"a","1322068804","SK"],[2,"MC Hammer","U Can't Touch This",1990,"a","724647729","SK"],[2,"Madonna","Frozen",1998,"a","952683","SK"],[2,"Madonna","Vogue",1990,"a","329064703","SK"],[2,"Mariah Carey","Hero",1993,"a","190174911","SK"],[2,"Metallica","Enter Sandman",1991,"a","1571983951","SK"],[2,"Metallica","Nothing Else Matters",1991,"a","1571984673","SK"],[2,"Michael Jackson","Black or White",1991,"a","322847191","SK"],[2,"Michael Jackson","They Don't Care About Us",1996,"a","310505569","SK"],[2,"Mr. President","Coco Jamboo",1996,"a","1877126088","SK"],[2,"Nirvana","Smells Like Teen Spirit",1991,"a","1440783625","SK"],[2,"Oasis","Wonderwall",1995,"a","1308494982","SK"],[2,"R.E.M.","Losing My Religion",1991,"a","1442996689","SK"],[2,"Radiohead","Creep",1992,"d","138547415",""],[2,"Real McCoy","Another Night",1994,"a","271452961","SK"],[2,"Rednex","Cotton Eye Joe",1994,"a","1297392650","SK"],[2,"Ricky Martin","Livin' la Vida Loca",1999,"a","192821659","SK"],[2,"Scatman John","Scatman (Ski-Ba-Bop-Ba-Dop-Bop)",1994,"a","330241516","SK"],[2,"Shania Twain","Man! I Feel Like a Woman!",1999,"a","1445668856","SK"],[2,"Snap!","Rhythm Is a Dancer",1992,"a","1437353056","SK"],[2,"Spice Girls","Wannabe",1996,"a","1573849255","SK"],[2,"TLC","Waterfalls",1995,"a","270246724","SK"],[2,"The Cranberries","Zombie",1994,"a","1440735264","SK"],[2,"The Notorious B.I.G.","Juicy",1994,"a","204669680","SK"],[2,"U2","One",1992,"a","1440729871","SK"],[2,"Vanilla Ice","Ice Ice Baby",1990,"a","716691562","SK"],[2,"Whigfield","Saturday Night",1994,"a","120152901","SK"],[2,"Whitney Houston","I Will Always Love You",1992,"a","388151901","SK"],[2,"Will Smith","Gettin' Jiggy wit It",1998,"a","161525098","SK"]];
 
+/* Detské kolo: na odpoveď je vždy 15 sekúnd. Táto jediná
+   konštanta riadi engine (deadline aj vypršanie), časovač na
+   obrazovke aj všetky popisy hry, aby sa nikdy nerozišli. */
+var KIDS_ANSWER_MS = 15000;
 var TIMING = {
   countdownMs: 3500, resumeMs: 1800, answerMs: 7000, previewMs: 30000,
   loadingTimeoutMs: 15000, maxPlayers: 12, wrongPenalty: 150,
   /* detské kolo: viac času na pozretie obrázkov a miernejší
      trest, aby malé dieťa hra neodradila */
-  kidsAnswerMs: 15000, kidsWrongPenalty: 50
+  kidsAnswerMs: KIDS_ANSWER_MS, kidsWrongPenalty: 50
 };
 var MODES = {
   free:  { name:"Každý sám za seba", desc:"2–12 hráčov, každý hrá sám za seba. Miestnosť nemusí byť plná – stačia dvaja a hostiteľ môže začať, keď ste pripravení." },
@@ -1986,7 +1990,9 @@ function createHostEngine(opts){
     return out;
   }
   function roundAnswerMs(){
-    return (round && round.kids) ? (timing.kidsAnswerMs||15000) : timing.answerMs;
+    /* detské kolo má vždy KIDS_ANSWER_MS (15 s), bez ohľadu na
+       prípadné prepísanie timing; nedetské ako doteraz */
+    return (round && round.kids) ? KIDS_ANSWER_MS : timing.answerMs;
   }
   function roundWrongPenalty(){
     return (round && round.kids)
@@ -2982,21 +2988,18 @@ function celebrateCorrect(reveal){
     +(reveal.kids && reveal.motif
       ? '<div class="cel-kids">'+kidsMotifSvg(reveal.motif, reveal.title)+'</div>' : '')
     +'<div class="who">🎉 '+esc(reveal.winnerName)+' uhádol/a!</div>'
-    +'<div class="points" id="cel-points">+0 bodov</div>'
+    +'<div class="points" id="cel-points">+'+reveal.points+' bodov</div>'
     +'<div class="song">'+esc(reveal.artist)
     +'<span class="sub">'+esc(reveal.title)+(reveal.year?' · '+reveal.year:'')+'</span></div>',
     false, 3600);
   confettiBurst();
   vibratePhone(mine ? [120,50,120,50,280] : [80,40,80,40,160]);
   playFx("correct");
-  /* animované pripočítanie bodov */
-  var ptsEl=$("#cel-points"), target=reveal.points, t0=Date.now();
-  (function count(){
-    if (!ptsEl || !document.body.contains(ptsEl)) return;
-    var k=Math.min(1,(Date.now()-t0)/700);
-    ptsEl.textContent="+"+Math.round(target*k)+" bodov";
-    if (k<1) requestAnimationFrame(count);
-  })();
+  /* Body sa nedopočítavajú animáciou: oslava od prvej chvíle
+     ukazuje presne reveal.points, teda tie isté body, ktoré
+     engine pripísal do skóre a ktoré ukazuje odhalenie vzadu.
+     Animované počítanie ukazovalo medzihodnotu (napr. +814
+     z pripísaných +1000) a pôsobilo ako iný výsledok. */
 }
 function celebrateWrong(ev){
   if (!ev || S.wrongFxId===ev.id) return;
@@ -3139,7 +3142,7 @@ window.addEventListener("popstate", function(){
    pevná verejná adresa, bez ohľadu na to, kde je hra otvorená. */
 var PUBLIC_ORIGIN = "https://filipacko.github.io";
 var PUBLIC_BASE = PUBLIC_ORIGIN+"/3-sekundy-slavy/";
-var PUBLIC_GAME_URL = PUBLIC_BASE+"?v=12";
+var PUBLIC_GAME_URL = PUBLIC_BASE+"?v=13";
 function isPublicOrigin(origin){
   var o = (origin===undefined)
     ? (function(){ try{ return location.origin||""; }catch(e){ return ""; } })()
@@ -3157,10 +3160,10 @@ function publicGameWarningHtml(id){
     +'Otvor verejnú hru a miestnosť vytvor tam – hostia sa potom pripoja cez QR kód alebo odkaz. '
     +'Vlastné okruhy uložené v tejto kópii sa na verejnej adrese nemusia ukázať.'
     +'<div style="height:12px"></div>'
-    +'<a class="btn btn-green" id="'+id+'-btn" href="'+PUBLIC_GAME_URL+'" target="_blank" rel="noopener">Otvoriť verejnú hru (v12)</a>'
+    +'<a class="btn btn-green" id="'+id+'-btn" href="'+PUBLIC_GAME_URL+'" target="_blank" rel="noopener">Otvoriť verejnú hru (v13)</a>'
     +'<p class="small" style="margin:10px 0 0;word-break:break-all;color:inherit;opacity:.85">'+PUBLIC_GAME_URL+'</p></div>';
 }
-/* Pozvánka pre hostí: ?v=12 je cache-bust (hosť so starou stránkou
+/* Pozvánka pre hostí: ?v=13 je cache-bust (hosť so starou stránkou
    v cache si vynúti načítanie aktuálnej), &p= je verzia protokolu,
    &t=s vlastný server / &t=m&b=N záložný MQTT broker, na ktorom
    hostiteľ práve je. Staré odkazy (#room=…&b=N) fungujú ďalej.
@@ -3168,7 +3171,7 @@ function publicGameWarningHtml(id){
 function inviteUrlFor(roomId, brokerIdx, transport){
   var hash="#room="+roomId+"&p="+PROTOCOL
     +(transport==="server" ? "&t=s" : "&t=m&b="+(brokerIdx||0));
-  return PUBLIC_BASE+"?v=12"+hash;
+  return PUBLIC_BASE+"?v=13"+hash;
 }
 function endpointKey(ep){
   if (!ep) return "-";
@@ -3717,7 +3720,7 @@ function renderHome(errorText){
   var customListHtml = loadCustomCategories().map(function(c){
     return '<div class="custom-row"><span class="nm">'+esc(c.name)
       +'<div class="sub">'+c.tracks.length+' pesničiek'
-      +(c.kids?' · detský – výber z 2 obrázkov':'')
+      +(c.kids?' · detský – výber z 2 obrázkov, '+(KIDS_ANSWER_MS/1000)+' sekúnd na odpoveď':'')
       +' · uložené v tomto prehliadači</div></span>'
       +'<button type="button" class="mini-btn" data-custom-edit="'+esc(c.id)+'">Upraviť</button>'
       +'<button type="button" class="mini-btn danger" data-custom-delete="'+esc(c.id)+'">Zmazať</button></div>';
@@ -3757,7 +3760,9 @@ function renderHome(errorText){
     + '<p class="muted" style="margin-top:0">Napíš frázu, napríklad „svetové hity all time“, '
     + 'a hra sama vytvorí okruh s desiatkami pesničiek (cieľ 60–100). '
     + 'Okruh sa uloží v tomto prehliadači, pri tvorení miestnosti ho vyberieš medzi kategóriami '
-    + 'a môžeš ho kombinovať s hotovými. Hostia okruh u seba mať nemusia.</p>'
+    + 'a môžeš ho kombinovať s hotovými. Hostia okruh u seba mať nemusia. '
+    + 'V detskom okruhu sa po zabzučaní vyberá len medzi 2 veľkými obrázkami '
+    + 'a na odpoveď je '+(KIDS_ANSWER_MS/1000)+' sekúnd.</p>'
     + customListHtml
     + '<button class="btn btn-ghost" id="custom-new-btn">+ Vytvoriť okruh z frázy</button></div>'
     + '<div class="card"><h2>Si hosť?</h2>'
@@ -4399,6 +4404,7 @@ function drawCustomEditor(){
       ? '<p class="ok" style="margin:14px 0">Detský okruh: v hre sa po zabzučaní '
         +'bude vyberať len medzi <strong>2 veľkými obrázkami</strong> charakteristickými '
         +'pre pesničku, aby mohli hrať aj deti, ktoré ešte nečítajú. '
+        +'Na odpoveď má dieťa '+(KIDS_ANSWER_MS/1000)+' sekúnd. '
         +'Pesničky bez rozpoznateľného motívu sa v detskom kole vymenia za iné.</p>'
       : '')
     +'<p class="'+(missing?"warn":"ok")+'" style="margin:14px 0">'
@@ -5331,7 +5337,7 @@ function renderJoinError(text, kind){
 function reloadFreshPage(){
   /* Aj obnovenie ide na kanonickú verejnú adresu, nie na kópiu,
      v ktorej je stránka práve otvorená. */
-  location.assign(PUBLIC_BASE+"?v=12&cb="+Date.now()+location.hash);
+  location.assign(PUBLIC_BASE+"?v=13&cb="+Date.now()+location.hash);
 }
 function renderReconnecting(){
   if (S.state){ showBanner("Pripojenie sa obnovuje…"); S.view="room"; return; }
@@ -5603,7 +5609,7 @@ function renderRoom(force){
       var buzzLabel = st.paused ? "Pauza" : !my ? "BZUČ" : my.buzzed ? "Už si bzučal" : (!my.audioReady ? "Načítava sa zvuk…" : "BZUČ");
       html+='<p class="status-line">'
         +(st.kidsRound
-          ? 'Detské kolo: kto prvý zabzučí, vyberá z 2 veľkých obrázkov. Zlá odpoveď = −50.'
+          ? 'Detské kolo: kto prvý zabzučí, vyberá z 2 veľkých obrázkov. Na odpoveď je '+(KIDS_ANSWER_MS/1000)+' sekúnd, zlá odpoveď = −50.'
           : 'Kto prvý zabzučí, odpovedá. Správna odpoveď do 3 s = 1000 bodov, zlá = −150.')
         +'</p>'
         +'<div class="progress"><div id="prog-fill"></div></div>'
@@ -5637,7 +5643,7 @@ function renderRoom(force){
           /* Detské kolo: len 2 obrovské obrázky, jeden ťuk = odpoveď.
              Názov je len malý popisok pre dospelého. Ochranná lehota
              proti ghost clicku z bzučiaka platí rovnako. */
-          html+='<p class="status-line kids-status">Ťukni na obrázok pesničky!</p>'
+          html+='<p class="status-line kids-status">Ťukni na obrázok pesničky! Máš '+(KIDS_ANSWER_MS/1000)+' sekúnd.</p>'
             +'<div class="answer-timer"><div id="answer-fill"></div></div>'
             +'<div class="options kids'+(guarding?" guarded":"")+'">'
             +S.options.options.map(function(label,i){
@@ -5910,7 +5916,12 @@ function startTick(){
     var af=$("#answer-fill");
     if (af && st.phase==="buzzed" && !st.paused && st.answerMsLeft!=null && S.stateAt){
       var left=Math.max(0, st.answerMsLeft-(Date.now()-S.stateAt));
-      af.style.width=(left/((st.answerMsTotal)||TIMING.answerMs)*100)+"%";
+      var total=st.kidsRound ? KIDS_ANSWER_MS
+        : ((st.answerMsTotal)||TIMING.answerMs);
+      af.style.width=(left/total*100)+"%";
+      if (line) line.textContent="Čas na odpoveď: "
+        +(left/1000).toFixed(1).replace(".",",")+" s / "
+        +(total/1000).toFixed(0)+" s";
     }
   };
   tick();
@@ -6048,25 +6059,29 @@ function runSelftest(){
   check("body: 1000 do 3 s", pointsForTime(2000)===1000 && pointsForTime(3000)===1000);
   check("body: −30/s po 3 s", pointsForTime(13000)===700);
   check("body: minimum 100", pointsForTime(60000)===100);
+  check("detský čas je jedna konštanta 15 s (engine aj popisy)",
+    KIDS_ANSWER_MS===15000 && TIMING.kidsAnswerMs===15000);
   check("odkaz pre hostí nesie cache-bust, protokol aj broker",
-    /\?v=12#room=ps3-test&p=2&t=m&b=1$/.test(inviteUrlFor("ps3-test",1,"mqtt")));
+    /\?v=13#room=ps3-test&p=2&t=m&b=1$/.test(inviteUrlFor("ps3-test",1,"mqtt")));
   check("odkaz na vlastný server nesie &t=s",
-    /\?v=12#room=ps3-test&p=2&t=s$/.test(inviteUrlFor("ps3-test",null,"server")));
+    /\?v=13#room=ps3-test&p=2&t=s$/.test(inviteUrlFor("ps3-test",null,"server")));
   check("pozvánka je vždy kanonická verejná adresa, aj z cudzieho originu",
     inviteUrlFor("ps3-test",null,"server")===
-      "https://filipacko.github.io/3-sekundy-slavy/?v=12#room=ps3-test&p=2&t=s" &&
+      "https://filipacko.github.io/3-sekundy-slavy/?v=13#room=ps3-test&p=2&t=s" &&
     inviteUrlFor("ps3-test",1,"mqtt").indexOf(
-      "https://filipacko.github.io/3-sekundy-slavy/?v=12#room=")===0 &&
-    PUBLIC_GAME_URL==="https://filipacko.github.io/3-sekundy-slavy/?v=12");
+      "https://filipacko.github.io/3-sekundy-slavy/?v=13#room=")===0 &&
+    PUBLIC_GAME_URL==="https://filipacko.github.io/3-sekundy-slavy/?v=13");
   check("mimo verejného originu je vytvorenie miestnosti zablokované",
     canCreateRoomHere("https://nieco.metaaiivm.com")===false &&
     canCreateRoomHere("null")===false &&
     canCreateRoomHere("")===false &&
     canCreateRoomHere("https://filipacko.github.io")===true);
-  check("varovanie mimo verejnej adresy nesie tlačidlo na v12",
+  check("varovanie mimo verejnej adresy nesie tlačidlo na v13",
     publicGameWarningHtml("public-game-warning").indexOf(
-      'href="https://filipacko.github.io/3-sekundy-slavy/?v=12"')>=0);
+      'href="https://filipacko.github.io/3-sekundy-slavy/?v=13"')>=0);
   renderHome();
+  check("domov: popis detského kola hovorí 15 sekúnd na odpoveď",
+    app.innerHTML.indexOf("na odpoveď je 15 sekúnd")>=0);
   check("domov: mimo verejnej adresy varovanie + zablokované vytvorenie",
     isPublicOrigin()
       ? (!$("#public-game-warning") && !$("#create-btn").disabled)
@@ -6218,7 +6233,10 @@ function runSelftest(){
       })
       .then(function(){
         var st=engine.state();
+        var winner=st.players.find(function(p){ return p.id===other.playerId; });
         check("správna odpoveď = body a odhalenie", st.reveal && st.reveal.points>0 && !!st.reveal.title);
+        check("zobrazené body = pripísané body (nedetské kolo)",
+          st.reveal.points===winner.score && winner.score>0);
       });
   });
   step(function(){
@@ -6677,7 +6695,7 @@ function runSelftest(){
       check("prepnutie na záložný broker vytvorí miestnosť",
         !!S.engine && S.brokerIdx===1);
       check("pozvánka nesie cache-bust, protokol, broker a 128-bitové ID",
-        /^https:\/\/filipacko\.github\.io\/3-sekundy-slavy\/\?v=12#room=[0-9a-f]{32}&p=2&t=m&b=1$/.test(S.inviteUrl));
+        /^https:\/\/filipacko\.github\.io\/3-sekundy-slavy\/\?v=13#room=[0-9a-f]{32}&p=2&t=m&b=1$/.test(S.inviteUrl));
       check("QR kód sa vytvoril bez CDN",
         !!($("#qr-wrap") && $("#qr-wrap").innerHTML.indexOf("<svg")>=0));
       /* 4. výpadok brokera hostiteľa v lobby: banner, miestnosť
@@ -7450,6 +7468,10 @@ function runSelftest(){
       winnerId:"p2", points:902, note:null,
       correctLabel:"Elán – Stužková" };
     onState(revealState);
+    check("oslava hneď ukazuje pripísané body, nie medzihodnotu",
+      $("#celebration").innerHTML.indexOf("+902 bodov")>=0 &&
+      revealState.reveal.points===revealState.players[1].score &&
+      app.innerHTML.indexOf("+902 bodov")>=0);
     return new Promise(function(r){ setTimeout(r,850); }).then(function(){
       check("správna odpoveď: veľká oslava s menom, bodmi a pesničkou",
         !$("#celebration").classList.contains("hidden") &&
@@ -7518,7 +7540,7 @@ function runSelftest(){
   });
 
   step(function(){
-    /* Detské kolo (v12): len 2 veľké obrázky charakteristické
+    /* Detské kolo (v13): len 2 veľké obrázky charakteristické
        pre pesničku, motívy odlišné, správny motív = pesnička,
        nerozpoznateľná detská pesnička sa vymení, nedetské kolo
        má naďalej 4 textové možnosti, obrázok je deterministický. */
@@ -7609,7 +7631,9 @@ function runSelftest(){
       check("správny obrázok zodpovedá hrajúcej pesničke",
         gk.options.motifs[correctIdx]===kidsMotifFromTitle(correct.title));
       check("detské kolo má 15 sekúnd na odpoveď",
-        gk.options.answerMs===15000 && gk.options.answerMsLeft>10000);
+        gk.options.answerMs===15000 && gk.options.answerMsLeft>14000 &&
+        ek.state().answerMsTotal===15000 &&
+        ek.state().answerMsLeft>14000);
       var wrongIdx=1-correctIdx;
       gk.send({ type:"answer", key:ek.state().songKey, optionIndex:wrongIdx });
       return waitFor(function(){
@@ -7636,6 +7660,9 @@ function runSelftest(){
       check("odhalenie ukáže obrázok správnej detskej pesničky",
         st.reveal.kids===true &&
         st.reveal.motif===kidsMotifFromTitle(dbg.allTracks[dbg.round.trackIdx].title));
+      var hostP=st.players.find(function(p){ return p.isHost; });
+      check("zobrazené body = pripísané body (detské kolo)",
+        st.reveal.points>0 && st.reveal.points===hostP.score);
       ek.close();
       /* nedetské kolo zostáva presne ako doteraz: 4 textové možnosti */
       var gs2=[];
@@ -7686,8 +7713,12 @@ function runSelftest(){
           { id:"p2", name:"Dieťa", team:null, isHost:false, score:0,
             correct:0, wrong:0, connected:true, lobbyReady:true,
             audioReady:true, audioError:null, buzzed:true } ] };
-      S.renderSig=null; S.lastPhaseRendered=null;
+      S.renderSig=null; S.lastPhaseRendered=null; S.stateAt=Date.now();
       renderRoom(true);
+      check("časovač detského kola ukazuje 15 sekúnd",
+        ($("#elapsed-line")||{}).textContent.indexOf("15,0 s / 15 s")>=0 &&
+        parseFloat(($("#answer-fill")||{}).style.width)>95 &&
+        app.innerHTML.indexOf("Máš 15 sekúnd")>=0);
       var kopts=document.querySelectorAll(".kids-option");
       check("detské možnosti sa vykreslia ako 2 veľké obrázky",
         kopts.length===2 &&

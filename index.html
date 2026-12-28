@@ -330,7 +330,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
    začiatku pesničky.
    ============================================================ */
 
-var GAME_VERSION = "v13 · 28. 12. 2026";
+var GAME_VERSION = "v14 · 28. 12. 2026";
 /* Verzia protokolu miestnosti. Nesie ju pozvánka (&p=), hello/join
    aj odpovede hostiteľa. Hosť so staršou stránkou z cache dostane
    jasnú hlášku a obnovenie stránky, nie tiché zlyhanie. Protokol 2
@@ -343,10 +343,16 @@ var CATEGORIES = [
   { id:"svet-90", name:"Svetové 90. roky", hint:"Eurodance, pop aj rockové hymny" },
   { id:"polsky-rap", name:"Poľský rap – legendy", hint:"Paktofonika, Peja, Molesta, O.S.T.R.…" },
   { id:"skcz-rap", name:"Slovenský a český rap", hint:"Kontrafakt, H16, Chaozz, PSH…" },
-  { id:"hity-2000", name:"Hity 2000s", hint:"Eminem, Shakira, Coldplay, Beyoncé…" }
+  { id:"hity-2000", name:"Hity 2000s", hint:"Eminem, Shakira, Coldplay, Beyoncé…" },
+  /* Vstavaný detský okruh: je v hre vždy, na každom zariadení,
+     bez generovania a bez localStorage. Vlastné okruhy uložené
+     v prehliadači sú len navyše – keď si hostiteľ otvorí hru na
+     inom telefóne, detské pesničky mu nikdy nezmiznú. */
+  { id:"detske-pesnicky", name:"Detské pesničky", kids:true,
+    hint:"Paci Pac, Miro Jaroš, Spievankovo, Smejko a Tanculienka… výber z 2 obrázkov" }
 ];
 /* [kategória, interpret, názov, rok, poskytovateľ a/d, ID ukážky, krajina Apple] */
-var TRACKS = [[1,"Abraxas","Karel drogy nebere",1982,"a","1387658391","SK"],[1,"Alkehol","Na zdraví",1992,"d","58816161",""],[1,"Burma Jones","Samba v kapkách deště",1993,"a","1443525377","SK"],[1,"Buty","František",1994,"a","457369221","SK"],[1,"Buty","Krtek",1999,"a","457369211","SK"],[1,"Chinaski","1. signální",1999,"a","1443380403","SK"],[1,"Chinaski","Klára",1997,"a","1443926323","SK"],[1,"Hana Zagorová","Biograf láska",1982,"a","463999385","SK"],[1,"Hana Zagorová","Studánko stříbrná",0,"a","464220750","SK"],[1,"Helena Vondráčková","Dlouhá noc",2000,"a","1443627775","SK"],[1,"Helena Vondráčková","Sladké mámení",1982,"a","1386005199","SK"],[1,"Horkýže Slíže","Mám v piči na lehátku",1997,"a","692547761","SK"],[1,"Iné Kafe","Ráno",1999,"a","1533367277","SK"],[1,"Iveta Bartošová","Dva roky prázdnin",1986,"a","692585992","SK"],[1,"Iveta Bartošová","Tři oříšky",0,"a","734628738","SK"],[1,"Jaromír Nohavica","Dokud se zpívá",1988,"a","688845815","SK"],[1,"Jaromír Nohavica","Tři čuníci",0,"a","693137858","SK"],[1,"Kabát","Colorado",1994,"a","693547031","SK"],[1,"Kabát","Moderní děvče",1991,"a","688337659","SK"],[1,"Kabát","Žízeň",1992,"a","1645224682","SK"],[1,"Karel Gott","Jdi za štěstím",1979,"a","1386345243","SK"],[1,"Karel Gott","Když muž se ženou snídá",0,"d","500581352",""],[1,"Karel Gott","Včelka Mája",1975,"d","503296432",""],[1,"Katapult","Až",1978,"a","690491372","SK"],[1,"Katapult","Hlupák váhá",1978,"a","1386742893","SK"],[1,"Lucie","Amerika",1994,"a","1444011184","SK"],[1,"Lucie","Medvídek",1998,"a","1443997159","SK"],[1,"Lucie","Černí andělé",1991,"a","1444014806","SK"],[1,"Lucie","Šrouby do hlavy",1990,"a","1443746406","SK"],[1,"Lucie Bílá","Láska je láska",1992,"a","734733059","SK"],[1,"Lucie Bílá","Most přes minulost",1998,"a","734732945","SK"],[1,"Lunetic","Máma",1998,"a","1442573879","SK"],[1,"Marie Rottrová","Lásko, voníš deštěm",1976,"a","1386180491","SK"],[1,"Michal David","Decibely lásky",1985,"a","1292275123","SK"],[1,"Michal David","Nonstop",1984,"a","1442643359","SK"],[1,"Michal David","Pár přátel",1985,"a","1385983697","SK"],[1,"Mňága a Žďorp","Hodinový hotel",1991,"a","734865098","SK"],[1,"Olympic","Jasná zpráva",1981,"a","1384678680","SK"],[1,"Olympic","Okno mé lásky",1982,"a","1702023234","SK"],[1,"Olympic","Osmý den",1981,"a","1384678167","SK"],[1,"Olympic","Želva",1967,"a","1387502780","SK"],[1,"Pražský výběr","Pražákům, těm je hej",1988,"a","1385992052","SK"],[1,"Shalom","Léto měsíců",1992,"a","689294889","SK"],[1,"Stanislav Hložek","Holky z naší školky",1982,"d","501089072",""],[1,"Turbo","Chtěl jsem mít",1985,"a","1384668381","SK"],[1,"Věra Špinarová","Jednoho dne se vrátíš",1976,"a","1387602729","SK"],[1,"Wanastowi Vjecy","Kouzlo",1991,"a","1452800241","SK"],[1,"Wanastowi Vjecy","Sbírka zvadlejch růží",1997,"a","1443350222","SK"],[1,"Žlutý pes","Sametová",1994,"a","1794311037","SK"],[5,"50 Cent","In Da Club",2003,"a","1440877090","SK"],[5,"Adele","Chasing Pavements",2008,"a","295832771","SK"],[5,"Alicia Keys","Fallin'",2001,"a","256937038","SK"],[5,"Amy Winehouse","Back to Black",2006,"a","1440856228","SK"],[5,"Amy Winehouse","Rehab",2006,"a","1440856220","SK"],[5,"Arctic Monkeys","I Bet You Look Good on the Dancefloor",2005,"a","111153391","SK"],[5,"Avril Lavigne","Complicated",2002,"a","315025823","SK"],[5,"Avril Lavigne","Sk8er Boi",2002,"a","315025826","SK"],[5,"Basshunter","Now You're Gone",2007,"a","273419951","SK"],[5,"Beyoncé","Crazy in Love",2003,"a","250776858","SK"],[5,"Beyoncé","Halo",2008,"a","295784003","SK"],[5,"Black Eyed Peas","I Gotta Feeling",2009,"a","1440773907","SK"],[5,"Black Eyed Peas","Where Is the Love?",2003,"a","1615142635","SK"],[5,"Britney Spears","Toxic",2004,"a","251948354","SK"],[5,"Cascada","Everytime We Touch",2006,"a","355161005","SK"],[5,"Coldplay","Clocks",2002,"a","1363971995","SK"],[5,"Coldplay","Viva la Vida",2008,"a","1122778616","SK"],[5,"Coldplay","Yellow",2000,"a","1122782283","SK"],[5,"Daft Punk","One More Time",2000,"a","697401641","SK"],[5,"Daniel Powter","Bad Day",2005,"a","63816165","SK"],[5,"Duffy","Mercy",2008,"a","1446776993","SK"],[5,"Eminem","Lose Yourself",2002,"a","1440903439","SK"],[5,"Eminem","Stan",2000,"d","1109730",""],[5,"Eminem","Without Me",2002,"a","1440821643","SK"],[5,"Franz Ferdinand","Take Me Out",2004,"a","315844084","SK"],[5,"Gorillaz","Feel Good Inc.",2005,"a","850583586","SK"],[5,"Green Day","Boulevard of Broken Dreams",2004,"d","427638182",""],[5,"Gwen Stefani","Hollaback Girl",2005,"a","1491226770","SK"],[5,"James Blunt","You're Beautiful",2005,"a","714601673","US"],[5,"Jason Mraz","I'm Yours",2008,"a","277635828","SK"],[5,"Jay-Z","Empire State of Mind",2009,"d","90533119",""],[5,"John Legend","Ordinary People",2004,"a","1451363345","SK"],[5,"Justin Timberlake","Cry Me a River",2002,"a","252606592","SK"],[5,"Justin Timberlake","SexyBack",2006,"a","400946435","SK"],[5,"Kanye West","Gold Digger",2005,"d","1184309",""],[5,"Kanye West","Stronger",2007,"a","1442846328","SK"],[5,"Katy Perry","Hot n Cold",2008,"a","1692814830","SK"],[5,"Katy Perry","I Kissed a Girl",2008,"a","1692814823","SK"],[5,"Kelly Clarkson","Since U Been Gone",2004,"a","259987993","SK"],[5,"Kylie Minogue","Can't Get You Out of My Head",2001,"a","726320692","SK"],[5,"Lady Gaga","Just Dance",2008,"d","734508732",""],[5,"Lady Gaga","Poker Face",2008,"a","1443286882","SK"],[5,"Las Ketchup","Aserejé",2002,"a","1807858077","SK"],[5,"Leona Lewis","Bleeding Love",2007,"a","295764686","SK"],[5,"Linkin Park","In the End",2001,"a","1526170285","SK"],[5,"Linkin Park","Numb",2003,"a","590423552","SK"],[5,"Madonna","Hung Up",2005,"a","91989806","SK"],[5,"Maroon 5","This Love",2004,"a","1440851719","SK"],[5,"Modjo","Lady (Hear Me Tonight)",2000,"a","692624266","SK"],[5,"Natasha Bedingfield","Unwritten",2004,"a","430514893","SK"],[5,"Nelly","Hot in Herre",2002,"a","1440735156","SK"],[5,"Norah Jones","Don't Know Why",2002,"a","1624173757","SK"],[5,"O-Zone","Dragostea Din Tei",2003,"a","1489788618","SK"],[5,"Outkast","Hey Ya!",2003,"a","1774799818","SK"],[5,"Rihanna","Umbrella",2007,"d","925106",""],[5,"Robbie Williams","Feel",2002,"a","727506071","SK"],[5,"Shakira","Hips Don't Lie",2006,"a","1817217063","SK"],[5,"Shakira","Whenever, Wherever",2001,"a","188261029","SK"],[5,"Sophie Ellis-Bextor","Murder on the Dancefloor",2001,"a","1443920952","SK"],[5,"The Killers","Mr. Brightside",2004,"a","1440717826","SK"],[5,"Timbaland","Apologize",2007,"d","646330622",""],[5,"U2","Beautiful Day",2000,"a","1530603400","SK"],[5,"Usher","Yeah!",2004,"a","386153478","SK"],[3,"Abradab","Miasto jest nasze",2004,"d","1376036932",""],[3,"Abradab","Rapowe ziarno 2",0,"a","1568160521","SK"],[3,"Ascetoholix","Na spidzie",0,"a","1435792015","SK"],[3,"DonGuralEsko","Kolor purpury",2002,"d","2410122095",""],[3,"Eldo","Chodź ze mną",2001,"a","948220357","SK"],[3,"Eldo","Granice",2001,"a","591788491","SK"],[3,"Eldo","Opowieść o tym, co tu dzieje się naprawdę",0,"a","990991141","SK"],[3,"Fenomen","Szansa",2001,"a","1708915778","SK"],[3,"Fisz","Polepiony",0,"a","1771059362","SK"],[3,"Grammatik","Friko",2000,"d","2553765062",""],[3,"Grammatik","Każdy ma chwilę",0,"d","2553765072",""],[3,"Hemp Gru","Nienawiść",2006,"d","1369168082",""],[3,"Hemp Gru","Życie Warszawy",2006,"d","1369168152",""],[3,"Kaliber 44","Film",1998,"d","121737116",""],[3,"Kaliber 44","Moja obawa",1996,"a","1098875032","SK"],[3,"Kaliber 44","Plus i minus",1998,"a","1098875031","SK"],[3,"Kaliber 44","Psychoza",1998,"a","1098875023","SK"],[3,"Kasta","Peryferie",0,"d","2514032471",""],[3,"Mezo","Aniele",2003,"d","2453802525",""],[3,"Mezo","Sacrum",2003,"a","1689763947","SK"],[3,"Molesta","Kto jest kto",0,"a","905819956","SK"],[3,"Molesta","Miejskie bagno",1998,"a","905819951","SK"],[3,"Molesta","Osiedlowe akcje",2000,"d","3330355",""],[3,"Molesta","Tak miało być",2000,"d","965633942",""],[3,"Molesta","Wiedziałem że tak będzie",1998,"d","3330348",""],[3,"Mor W.A.","Idź za ciosem",2000,"d","3330437",""],[3,"O.S.T.R.","Kochana Polsko",2006,"a","1459408850","SK"],[3,"O.S.T.R.","Mówiłaś mi",0,"d","2797626772",""],[3,"O.S.T.R.","Tabasko",2002,"d","2797627002",""],[3,"Paktofonika","Chwile ulotne",2000,"a","1442249453","SK"],[3,"Paktofonika","Ja to ja 2",2000,"a","1442771869","SK"],[3,"Paktofonika","Jestem Bogiem",2000,"d","1170562002",""],[3,"Paktofonika","Nowiny",2000,"d","1170561982",""],[3,"Paktofonika","Priorytety",2000,"a","1442249238","SK"],[3,"Paktofonika","Rób co chcesz",2000,"d","1170562022",""],[3,"Paktofonika","W moich kręgach",2000,"d","1170562032",""],[3,"Paluch","Bez strachu",2014,"d","3254158251",""],[3,"Peja","Jest jedna rzecz",0,"d","2450344945",""],[3,"Pezet","Ukryty w mieście krzyk",2004,"d","3520998081",""],[3,"Płomień 81","Powiedz na osiedlu",2000,"d","3515338521",""],[3,"Płomień 81","To są nasze dni",1999,"d","1981977147",""],[3,"Rahim","Wiersz",2001,"a","633575503","SK"],[3,"Slums Attack","Głucha noc",1998,"a","1708019391","SK"],[3,"Slums Attack","Szacunek ludzi ulicy",2000,"d","2409344935",""],[3,"Tede","Drin za drinem",2001,"d","1981984817",""],[3,"Tede","Wielkie Joł",0,"d","2063665937",""],[3,"Trzeci Wymiar","Dla mnie masz stajla",2003,"a","962749213","SK"],[3,"Trzeci Wymiar","Skamieniali",2003,"d","94076678",""],[3,"Vienio","To dla moich ludzi",2002,"d","3213483",""],[3,"WWO","Uważaj jak tańczysz",2002,"d","1375224162",""],[3,"WWO","W wyjątkowych okolicznościach",2002,"d","1375224072",""],[3,"WWO","Życie depcze wyobraźnię",2005,"d","1375221342",""],[3,"Warszafski Deszcz","Aluminium",1999,"d","1981985417",""],[3,"ZIP Skład","Być sobą",1999,"d","1374767492",""],[3,"Łona","Rozmowa",0,"a","1212330355","SK"],[0,"Desmod","Vyrobená pre mňa",0,"a","1443127960","SK"],[0,"Elán","Bosorka",1991,"a","1610600447","SK"],[0,"Elán","Fero",1994,"a","1610601732","SK"],[0,"Elán","Kráľovná bielych tenisiek",1982,"a","1610603783","SK"],[0,"Elán","Nie sme zlí",1982,"a","1610600565","SK"],[0,"Elán","Sestrička z Kramárov",0,"a","1610598785","SK"],[0,"Elán","Stužková",1985,"a","1610603779","SK"],[0,"Elán","Tanečnice z Lúčnice",0,"a","1610601403","SK"],[0,"Elán","Zanedbaný sex",1988,"a","290170497","SK"],[0,"Elán","Čaba, neblázni",0,"a","1610596143","SK"],[0,"Hex","Keď sme sami",1999,"a","1707829025","SK"],[0,"Hex","V piatok podvečer",1997,"a","1707838029","SK"],[0,"IMT Smile","Nepoznám",1998,"d","1675045047",""],[0,"IMT Smile","Opri sa o mňa",1998,"d","6954002",""],[0,"IMT Smile","Veselá pesnička",2003,"d","75300893",""],[0,"IMT Smile","Ľudia nie sú zlí",2000,"d","6945197",""],[0,"Marika Gombitová","Koloseum",1987,"a","1533354252","SK"],[0,"Marika Gombitová","Vyznanie",1979,"a","1533357170","SK"],[0,"Marika Gombitová","Územie zázrakov",0,"a","1533350958","SK"],[0,"Miro Žbirka","22 dní",1984,"a","1533353410","SK"],[0,"Miro Žbirka","Atlantída",1982,"a","1533351672","SK"],[0,"Miro Žbirka","Balada o poľných vtákoch",1984,"a","1533355803","SK"],[0,"Miro Žbirka","Biely kvet",1980,"a","1533351204","SK"],[0,"Miro Žbirka","V slepých uličkách",0,"a","1533355611","SK"],[0,"Modus","Malý veľký vlak",0,"a","1533349938","SK"],[0,"Modus","Úsmev",0,"a","1533350768","SK"],[0,"No Name","Ty a tvoja sestra",2000,"a","1442545289","SK"],[0,"No Name","Žily",1998,"a","1442544683","SK"],[0,"Pavol Hammel","Medulienka",0,"d","1091372062",""],[0,"Peha","Slnečná balada",1999,"a","464838188","SK"],[0,"Peha","Spomaľ",2001,"a","1442804056","SK"],[0,"Peter Nagy","Láska je tu s vami",1986,"a","1533353666","SK"],[0,"Peter Nagy","Profesor Indigo",1984,"a","1533348934","SK"],[0,"Polemic","Komplikovaná",2000,"a","456488553","SK"],[0,"Richard Müller","Milovanie v daždi",1999,"a","1442237239","SK"],[0,"Richard Müller","Po schodoch",1989,"a","1443012339","SK"],[0,"Team","Držím ti miesto",1990,"a","1533367345","SK"],[0,"Team","Prievan v peňaženke",1990,"a","1533365682","SK"],[0,"Team","Reklama na ticho",0,"a","1533365797","SK"],[0,"Team","Severanka",0,"a","1533367344","SK"],[0,"Tublatanka","Dnes",1985,"a","1533361695","SK"],[0,"Tublatanka","Láska, drž ma nad hladinou",1986,"a","1533363920","SK"],[0,"Tublatanka","Pravda víťazí",1988,"a","1533363917","SK"],[0,"Tublatanka","Skúsime to cez vesmír",1985,"a","1533361694","SK"],[0,"Vidiek","Nechajte si ju",0,"a","1533367245","SK"],[4,"Chaozz","Policijé",1997,"d","72572376",""],[4,"Chaozz","Televize",1996,"a","1444035412","SK"],[4,"Chaozz","Vodopády",1996,"a","1443624148","SK"],[4,"DMS","Kardio",0,"d","1008085352",""],[4,"Ego","Žijeme len raz",2012,"d","2015303577",""],[4,"Ektor","Loket z vokna",2011,"d","1133224962",""],[4,"Gipsy.cz","Romano hip hop",2006,"a","251106786","SK"],[4,"H16","Ide karta",2008,"d","3480221",""],[4,"H16","Kvalitný materiál",2006,"d","3480211",""],[4,"H16","Nech ti nejebe 2",2006,"d","3480210",""],[4,"Indy & Wich","My 3",2002,"a","1442321393","SK"],[4,"Kali","Nejsom ten pravý",0,"d","1878493907",""],[4,"Kontrafakt","E.R.A.",2004,"d","3135374921",""],[4,"Kontrafakt","Keď jazdíme my",2004,"a","1783541637","SK"],[4,"Kontrafakt","Moji ľudia",2007,"d","3135374981",""],[4,"Kontrafakt","Stokujeme vonku",2003,"a","1783574833","SK"],[4,"Kontrafakt","Život je boj",2007,"d","3525206",""],[4,"Lipo","Ležím v tvé blízkosti",2008,"a","693556016","SK"],[4,"Majk Spirit","Hviezdy",0,"d","3180797741",""],[4,"Majk Spirit","Primetime",2011,"d","3180074431",""],[4,"Majk Spirit","Sen",2011,"d","3180797621",""],[4,"Momo","Aleluja",0,"a","1890415338","SK"],[4,"Orion","Teritorium",2003,"d","2654494512",""],[4,"PSH","Můj rap můj svět",2001,"d","1982712957",""],[4,"PSH","Praha",2001,"d","2654601132",""],[4,"PSH","Smíchov-Újezd",0,"d","2654606732",""],[4,"Paulie Garand","Nirvana",2013,"d","1225790392",""],[4,"Pil C","Apatia",0,"d","424035032",""],[4,"Pio Squad","Chtěl bych",2003,"a","909815992","SK"],[4,"Prago Union","Myšlenkovej pochod",0,"a","688884751","SK"],[4,"Rest","Panáky na zem",2010,"d","1157948762",""],[4,"Rytmus","Bengoro",2006,"d","3058482461",""],[4,"Rytmus","Technotronic Flow",2009,"d","3028526401",""],[4,"Rytmus","Verejný nepriateľ",2006,"d","2945659691",""],[4,"Rytmus","Zlatokopky",2009,"d","2945659701",""],[4,"Separ","Pirát",0,"d","1008052042",""],[4,"Sergei Barracuda","Antarktida",0,"d","3563268161",""],[4,"Sima","Spolu",0,"d","2287083067",""],[4,"Strapo","Daj peňáz",2012,"d","4087755631",""],[4,"Vec","Turista",2008,"a","688358915","SK"],[4,"Vladimir 518","Děti prázdnoty",0,"d","2654540852",""],[2,"2 Unlimited","No Limit",1993,"a","1537984200","SK"],[2,"2Pac","California Love",1995,"d","1285010242",""],[2,"Ace of Base","All That She Wants",1992,"a","293814576","SK"],[2,"Aerosmith","I Don't Want to Miss a Thing",1998,"a","217271368","SK"],[2,"Alanis Morissette","Ironic",1996,"a","1051426172","SK"],[2,"Aqua","Barbie Girl",1997,"a","1443758761","SK"],[2,"Backstreet Boys","Everybody (Backstreet's Back)",1997,"a","533020725","SK"],[2,"Bon Jovi","Always",1994,"a","1423285054","SK"],[2,"Britney Spears","...Baby One More Time",1998,"a","273143820","SK"],[2,"Bryan Adams","(Everything I Do) I Do It for You",1991,"a","1440784715","SK"],[2,"Cappella","U Got 2 Let the Music",1993,"a","364629664","SK"],[2,"Cher","Believe",1998,"a","73273491","SK"],[2,"Christina Aguilera","Genie in a Bottle",1999,"a","1308542773","SK"],[2,"Coolio","Gangsta's Paradise",1995,"a","1206676136","SK"],[2,"Corona","The Rhythm of the Night",1993,"a","1821144998","SK"],[2,"Culture Beat","Mr. Vain",1993,"a","505455655","SK"],[2,"Céline Dion","My Heart Will Go On",1997,"a","1745568934","SK"],[2,"Depeche Mode","Enjoy the Silence",1990,"a","1174246889","SK"],[2,"Dr. Alban","It's My Life",1992,"a","1614485758","SK"],[2,"Eiffel 65","Blue (Da Ba Dee)",1998,"a","257425447","SK"],[2,"Eminem","My Name Is",1999,"a","1440723327","SK"],[2,"Guns N' Roses","November Rain",1992,"a","1440896193","SK"],[2,"Haddaway","What Is Love",1993,"a","1731384547","SK"],[2,"Ice MC","Think About the Way",1994,"a","1821306809","SK"],[2,"La Bouche","Be My Lover",1995,"a","215933368","SK"],[2,"Lou Bega","Mambo No. 5 (A Little Bit Of...)",1999,"a","1322068804","SK"],[2,"MC Hammer","U Can't Touch This",1990,"a","724647729","SK"],[2,"Madonna","Frozen",1998,"a","952683","SK"],[2,"Madonna","Vogue",1990,"a","329064703","SK"],[2,"Mariah Carey","Hero",1993,"a","190174911","SK"],[2,"Metallica","Enter Sandman",1991,"a","1571983951","SK"],[2,"Metallica","Nothing Else Matters",1991,"a","1571984673","SK"],[2,"Michael Jackson","Black or White",1991,"a","322847191","SK"],[2,"Michael Jackson","They Don't Care About Us",1996,"a","310505569","SK"],[2,"Mr. President","Coco Jamboo",1996,"a","1877126088","SK"],[2,"Nirvana","Smells Like Teen Spirit",1991,"a","1440783625","SK"],[2,"Oasis","Wonderwall",1995,"a","1308494982","SK"],[2,"R.E.M.","Losing My Religion",1991,"a","1442996689","SK"],[2,"Radiohead","Creep",1992,"d","138547415",""],[2,"Real McCoy","Another Night",1994,"a","271452961","SK"],[2,"Rednex","Cotton Eye Joe",1994,"a","1297392650","SK"],[2,"Ricky Martin","Livin' la Vida Loca",1999,"a","192821659","SK"],[2,"Scatman John","Scatman (Ski-Ba-Bop-Ba-Dop-Bop)",1994,"a","330241516","SK"],[2,"Shania Twain","Man! I Feel Like a Woman!",1999,"a","1445668856","SK"],[2,"Snap!","Rhythm Is a Dancer",1992,"a","1437353056","SK"],[2,"Spice Girls","Wannabe",1996,"a","1573849255","SK"],[2,"TLC","Waterfalls",1995,"a","270246724","SK"],[2,"The Cranberries","Zombie",1994,"a","1440735264","SK"],[2,"The Notorious B.I.G.","Juicy",1994,"a","204669680","SK"],[2,"U2","One",1992,"a","1440729871","SK"],[2,"Vanilla Ice","Ice Ice Baby",1990,"a","716691562","SK"],[2,"Whigfield","Saturday Night",1994,"a","120152901","SK"],[2,"Whitney Houston","I Will Always Love You",1992,"a","388151901","SK"],[2,"Will Smith","Gettin' Jiggy wit It",1998,"a","161525098","SK"]];
+var TRACKS = [[1,"Abraxas","Karel drogy nebere",1982,"a","1387658391","SK"],[1,"Alkehol","Na zdraví",1992,"d","58816161",""],[1,"Burma Jones","Samba v kapkách deště",1993,"a","1443525377","SK"],[1,"Buty","František",1994,"a","457369221","SK"],[1,"Buty","Krtek",1999,"a","457369211","SK"],[1,"Chinaski","1. signální",1999,"a","1443380403","SK"],[1,"Chinaski","Klára",1997,"a","1443926323","SK"],[1,"Hana Zagorová","Biograf láska",1982,"a","463999385","SK"],[1,"Hana Zagorová","Studánko stříbrná",0,"a","464220750","SK"],[1,"Helena Vondráčková","Dlouhá noc",2000,"a","1443627775","SK"],[1,"Helena Vondráčková","Sladké mámení",1982,"a","1386005199","SK"],[1,"Horkýže Slíže","Mám v piči na lehátku",1997,"a","692547761","SK"],[1,"Iné Kafe","Ráno",1999,"a","1533367277","SK"],[1,"Iveta Bartošová","Dva roky prázdnin",1986,"a","692585992","SK"],[1,"Iveta Bartošová","Tři oříšky",0,"a","734628738","SK"],[1,"Jaromír Nohavica","Dokud se zpívá",1988,"a","688845815","SK"],[1,"Jaromír Nohavica","Tři čuníci",0,"a","693137858","SK"],[1,"Kabát","Colorado",1994,"a","693547031","SK"],[1,"Kabát","Moderní děvče",1991,"a","688337659","SK"],[1,"Kabát","Žízeň",1992,"a","1645224682","SK"],[1,"Karel Gott","Jdi za štěstím",1979,"a","1386345243","SK"],[1,"Karel Gott","Když muž se ženou snídá",0,"d","500581352",""],[1,"Karel Gott","Včelka Mája",1975,"d","503296432",""],[1,"Katapult","Až",1978,"a","690491372","SK"],[1,"Katapult","Hlupák váhá",1978,"a","1386742893","SK"],[1,"Lucie","Amerika",1994,"a","1444011184","SK"],[1,"Lucie","Medvídek",1998,"a","1443997159","SK"],[1,"Lucie","Černí andělé",1991,"a","1444014806","SK"],[1,"Lucie","Šrouby do hlavy",1990,"a","1443746406","SK"],[1,"Lucie Bílá","Láska je láska",1992,"a","734733059","SK"],[1,"Lucie Bílá","Most přes minulost",1998,"a","734732945","SK"],[1,"Lunetic","Máma",1998,"a","1442573879","SK"],[1,"Marie Rottrová","Lásko, voníš deštěm",1976,"a","1386180491","SK"],[1,"Michal David","Decibely lásky",1985,"a","1292275123","SK"],[1,"Michal David","Nonstop",1984,"a","1442643359","SK"],[1,"Michal David","Pár přátel",1985,"a","1385983697","SK"],[1,"Mňága a Žďorp","Hodinový hotel",1991,"a","734865098","SK"],[1,"Olympic","Jasná zpráva",1981,"a","1384678680","SK"],[1,"Olympic","Okno mé lásky",1982,"a","1702023234","SK"],[1,"Olympic","Osmý den",1981,"a","1384678167","SK"],[1,"Olympic","Želva",1967,"a","1387502780","SK"],[1,"Pražský výběr","Pražákům, těm je hej",1988,"a","1385992052","SK"],[1,"Shalom","Léto měsíců",1992,"a","689294889","SK"],[1,"Stanislav Hložek","Holky z naší školky",1982,"d","501089072",""],[1,"Turbo","Chtěl jsem mít",1985,"a","1384668381","SK"],[1,"Věra Špinarová","Jednoho dne se vrátíš",1976,"a","1387602729","SK"],[1,"Wanastowi Vjecy","Kouzlo",1991,"a","1452800241","SK"],[1,"Wanastowi Vjecy","Sbírka zvadlejch růží",1997,"a","1443350222","SK"],[1,"Žlutý pes","Sametová",1994,"a","1794311037","SK"],[5,"50 Cent","In Da Club",2003,"a","1440877090","SK"],[5,"Adele","Chasing Pavements",2008,"a","295832771","SK"],[5,"Alicia Keys","Fallin'",2001,"a","256937038","SK"],[5,"Amy Winehouse","Back to Black",2006,"a","1440856228","SK"],[5,"Amy Winehouse","Rehab",2006,"a","1440856220","SK"],[5,"Arctic Monkeys","I Bet You Look Good on the Dancefloor",2005,"a","111153391","SK"],[5,"Avril Lavigne","Complicated",2002,"a","315025823","SK"],[5,"Avril Lavigne","Sk8er Boi",2002,"a","315025826","SK"],[5,"Basshunter","Now You're Gone",2007,"a","273419951","SK"],[5,"Beyoncé","Crazy in Love",2003,"a","250776858","SK"],[5,"Beyoncé","Halo",2008,"a","295784003","SK"],[5,"Black Eyed Peas","I Gotta Feeling",2009,"a","1440773907","SK"],[5,"Black Eyed Peas","Where Is the Love?",2003,"a","1615142635","SK"],[5,"Britney Spears","Toxic",2004,"a","251948354","SK"],[5,"Cascada","Everytime We Touch",2006,"a","355161005","SK"],[5,"Coldplay","Clocks",2002,"a","1363971995","SK"],[5,"Coldplay","Viva la Vida",2008,"a","1122778616","SK"],[5,"Coldplay","Yellow",2000,"a","1122782283","SK"],[5,"Daft Punk","One More Time",2000,"a","697401641","SK"],[5,"Daniel Powter","Bad Day",2005,"a","63816165","SK"],[5,"Duffy","Mercy",2008,"a","1446776993","SK"],[5,"Eminem","Lose Yourself",2002,"a","1440903439","SK"],[5,"Eminem","Stan",2000,"d","1109730",""],[5,"Eminem","Without Me",2002,"a","1440821643","SK"],[5,"Franz Ferdinand","Take Me Out",2004,"a","315844084","SK"],[5,"Gorillaz","Feel Good Inc.",2005,"a","850583586","SK"],[5,"Green Day","Boulevard of Broken Dreams",2004,"d","427638182",""],[5,"Gwen Stefani","Hollaback Girl",2005,"a","1491226770","SK"],[5,"James Blunt","You're Beautiful",2005,"a","714601673","US"],[5,"Jason Mraz","I'm Yours",2008,"a","277635828","SK"],[5,"Jay-Z","Empire State of Mind",2009,"d","90533119",""],[5,"John Legend","Ordinary People",2004,"a","1451363345","SK"],[5,"Justin Timberlake","Cry Me a River",2002,"a","252606592","SK"],[5,"Justin Timberlake","SexyBack",2006,"a","400946435","SK"],[5,"Kanye West","Gold Digger",2005,"d","1184309",""],[5,"Kanye West","Stronger",2007,"a","1442846328","SK"],[5,"Katy Perry","Hot n Cold",2008,"a","1692814830","SK"],[5,"Katy Perry","I Kissed a Girl",2008,"a","1692814823","SK"],[5,"Kelly Clarkson","Since U Been Gone",2004,"a","259987993","SK"],[5,"Kylie Minogue","Can't Get You Out of My Head",2001,"a","726320692","SK"],[5,"Lady Gaga","Just Dance",2008,"d","734508732",""],[5,"Lady Gaga","Poker Face",2008,"a","1443286882","SK"],[5,"Las Ketchup","Aserejé",2002,"a","1807858077","SK"],[5,"Leona Lewis","Bleeding Love",2007,"a","295764686","SK"],[5,"Linkin Park","In the End",2001,"a","1526170285","SK"],[5,"Linkin Park","Numb",2003,"a","590423552","SK"],[5,"Madonna","Hung Up",2005,"a","91989806","SK"],[5,"Maroon 5","This Love",2004,"a","1440851719","SK"],[5,"Modjo","Lady (Hear Me Tonight)",2000,"a","692624266","SK"],[5,"Natasha Bedingfield","Unwritten",2004,"a","430514893","SK"],[5,"Nelly","Hot in Herre",2002,"a","1440735156","SK"],[5,"Norah Jones","Don't Know Why",2002,"a","1624173757","SK"],[5,"O-Zone","Dragostea Din Tei",2003,"a","1489788618","SK"],[5,"Outkast","Hey Ya!",2003,"a","1774799818","SK"],[5,"Rihanna","Umbrella",2007,"d","925106",""],[5,"Robbie Williams","Feel",2002,"a","727506071","SK"],[5,"Shakira","Hips Don't Lie",2006,"a","1817217063","SK"],[5,"Shakira","Whenever, Wherever",2001,"a","188261029","SK"],[5,"Sophie Ellis-Bextor","Murder on the Dancefloor",2001,"a","1443920952","SK"],[5,"The Killers","Mr. Brightside",2004,"a","1440717826","SK"],[5,"Timbaland","Apologize",2007,"d","646330622",""],[5,"U2","Beautiful Day",2000,"a","1530603400","SK"],[5,"Usher","Yeah!",2004,"a","386153478","SK"],[3,"Abradab","Miasto jest nasze",2004,"d","1376036932",""],[3,"Abradab","Rapowe ziarno 2",0,"a","1568160521","SK"],[3,"Ascetoholix","Na spidzie",0,"a","1435792015","SK"],[3,"DonGuralEsko","Kolor purpury",2002,"d","2410122095",""],[3,"Eldo","Chodź ze mną",2001,"a","948220357","SK"],[3,"Eldo","Granice",2001,"a","591788491","SK"],[3,"Eldo","Opowieść o tym, co tu dzieje się naprawdę",0,"a","990991141","SK"],[3,"Fenomen","Szansa",2001,"a","1708915778","SK"],[3,"Fisz","Polepiony",0,"a","1771059362","SK"],[3,"Grammatik","Friko",2000,"d","2553765062",""],[3,"Grammatik","Każdy ma chwilę",0,"d","2553765072",""],[3,"Hemp Gru","Nienawiść",2006,"d","1369168082",""],[3,"Hemp Gru","Życie Warszawy",2006,"d","1369168152",""],[3,"Kaliber 44","Film",1998,"d","121737116",""],[3,"Kaliber 44","Moja obawa",1996,"a","1098875032","SK"],[3,"Kaliber 44","Plus i minus",1998,"a","1098875031","SK"],[3,"Kaliber 44","Psychoza",1998,"a","1098875023","SK"],[3,"Kasta","Peryferie",0,"d","2514032471",""],[3,"Mezo","Aniele",2003,"d","2453802525",""],[3,"Mezo","Sacrum",2003,"a","1689763947","SK"],[3,"Molesta","Kto jest kto",0,"a","905819956","SK"],[3,"Molesta","Miejskie bagno",1998,"a","905819951","SK"],[3,"Molesta","Osiedlowe akcje",2000,"d","3330355",""],[3,"Molesta","Tak miało być",2000,"d","965633942",""],[3,"Molesta","Wiedziałem że tak będzie",1998,"d","3330348",""],[3,"Mor W.A.","Idź za ciosem",2000,"d","3330437",""],[3,"O.S.T.R.","Kochana Polsko",2006,"a","1459408850","SK"],[3,"O.S.T.R.","Mówiłaś mi",0,"d","2797626772",""],[3,"O.S.T.R.","Tabasko",2002,"d","2797627002",""],[3,"Paktofonika","Chwile ulotne",2000,"a","1442249453","SK"],[3,"Paktofonika","Ja to ja 2",2000,"a","1442771869","SK"],[3,"Paktofonika","Jestem Bogiem",2000,"d","1170562002",""],[3,"Paktofonika","Nowiny",2000,"d","1170561982",""],[3,"Paktofonika","Priorytety",2000,"a","1442249238","SK"],[3,"Paktofonika","Rób co chcesz",2000,"d","1170562022",""],[3,"Paktofonika","W moich kręgach",2000,"d","1170562032",""],[3,"Paluch","Bez strachu",2014,"d","3254158251",""],[3,"Peja","Jest jedna rzecz",0,"d","2450344945",""],[3,"Pezet","Ukryty w mieście krzyk",2004,"d","3520998081",""],[3,"Płomień 81","Powiedz na osiedlu",2000,"d","3515338521",""],[3,"Płomień 81","To są nasze dni",1999,"d","1981977147",""],[3,"Rahim","Wiersz",2001,"a","633575503","SK"],[3,"Slums Attack","Głucha noc",1998,"a","1708019391","SK"],[3,"Slums Attack","Szacunek ludzi ulicy",2000,"d","2409344935",""],[3,"Tede","Drin za drinem",2001,"d","1981984817",""],[3,"Tede","Wielkie Joł",0,"d","2063665937",""],[3,"Trzeci Wymiar","Dla mnie masz stajla",2003,"a","962749213","SK"],[3,"Trzeci Wymiar","Skamieniali",2003,"d","94076678",""],[3,"Vienio","To dla moich ludzi",2002,"d","3213483",""],[3,"WWO","Uważaj jak tańczysz",2002,"d","1375224162",""],[3,"WWO","W wyjątkowych okolicznościach",2002,"d","1375224072",""],[3,"WWO","Życie depcze wyobraźnię",2005,"d","1375221342",""],[3,"Warszafski Deszcz","Aluminium",1999,"d","1981985417",""],[3,"ZIP Skład","Być sobą",1999,"d","1374767492",""],[3,"Łona","Rozmowa",0,"a","1212330355","SK"],[0,"Desmod","Vyrobená pre mňa",0,"a","1443127960","SK"],[0,"Elán","Bosorka",1991,"a","1610600447","SK"],[0,"Elán","Fero",1994,"a","1610601732","SK"],[0,"Elán","Kráľovná bielych tenisiek",1982,"a","1610603783","SK"],[0,"Elán","Nie sme zlí",1982,"a","1610600565","SK"],[0,"Elán","Sestrička z Kramárov",0,"a","1610598785","SK"],[0,"Elán","Stužková",1985,"a","1610603779","SK"],[0,"Elán","Tanečnice z Lúčnice",0,"a","1610601403","SK"],[0,"Elán","Zanedbaný sex",1988,"a","290170497","SK"],[0,"Elán","Čaba, neblázni",0,"a","1610596143","SK"],[0,"Hex","Keď sme sami",1999,"a","1707829025","SK"],[0,"Hex","V piatok podvečer",1997,"a","1707838029","SK"],[0,"IMT Smile","Nepoznám",1998,"d","1675045047",""],[0,"IMT Smile","Opri sa o mňa",1998,"d","6954002",""],[0,"IMT Smile","Veselá pesnička",2003,"d","75300893",""],[0,"IMT Smile","Ľudia nie sú zlí",2000,"d","6945197",""],[0,"Marika Gombitová","Koloseum",1987,"a","1533354252","SK"],[0,"Marika Gombitová","Vyznanie",1979,"a","1533357170","SK"],[0,"Marika Gombitová","Územie zázrakov",0,"a","1533350958","SK"],[0,"Miro Žbirka","22 dní",1984,"a","1533353410","SK"],[0,"Miro Žbirka","Atlantída",1982,"a","1533351672","SK"],[0,"Miro Žbirka","Balada o poľných vtákoch",1984,"a","1533355803","SK"],[0,"Miro Žbirka","Biely kvet",1980,"a","1533351204","SK"],[0,"Miro Žbirka","V slepých uličkách",0,"a","1533355611","SK"],[0,"Modus","Malý veľký vlak",0,"a","1533349938","SK"],[0,"Modus","Úsmev",0,"a","1533350768","SK"],[0,"No Name","Ty a tvoja sestra",2000,"a","1442545289","SK"],[0,"No Name","Žily",1998,"a","1442544683","SK"],[0,"Pavol Hammel","Medulienka",0,"d","1091372062",""],[0,"Peha","Slnečná balada",1999,"a","464838188","SK"],[0,"Peha","Spomaľ",2001,"a","1442804056","SK"],[0,"Peter Nagy","Láska je tu s vami",1986,"a","1533353666","SK"],[0,"Peter Nagy","Profesor Indigo",1984,"a","1533348934","SK"],[0,"Polemic","Komplikovaná",2000,"a","456488553","SK"],[0,"Richard Müller","Milovanie v daždi",1999,"a","1442237239","SK"],[0,"Richard Müller","Po schodoch",1989,"a","1443012339","SK"],[0,"Team","Držím ti miesto",1990,"a","1533367345","SK"],[0,"Team","Prievan v peňaženke",1990,"a","1533365682","SK"],[0,"Team","Reklama na ticho",0,"a","1533365797","SK"],[0,"Team","Severanka",0,"a","1533367344","SK"],[0,"Tublatanka","Dnes",1985,"a","1533361695","SK"],[0,"Tublatanka","Láska, drž ma nad hladinou",1986,"a","1533363920","SK"],[0,"Tublatanka","Pravda víťazí",1988,"a","1533363917","SK"],[0,"Tublatanka","Skúsime to cez vesmír",1985,"a","1533361694","SK"],[0,"Vidiek","Nechajte si ju",0,"a","1533367245","SK"],[4,"Chaozz","Policijé",1997,"d","72572376",""],[4,"Chaozz","Televize",1996,"a","1444035412","SK"],[4,"Chaozz","Vodopády",1996,"a","1443624148","SK"],[4,"DMS","Kardio",0,"d","1008085352",""],[4,"Ego","Žijeme len raz",2012,"d","2015303577",""],[4,"Ektor","Loket z vokna",2011,"d","1133224962",""],[4,"Gipsy.cz","Romano hip hop",2006,"a","251106786","SK"],[4,"H16","Ide karta",2008,"d","3480221",""],[4,"H16","Kvalitný materiál",2006,"d","3480211",""],[4,"H16","Nech ti nejebe 2",2006,"d","3480210",""],[4,"Indy & Wich","My 3",2002,"a","1442321393","SK"],[4,"Kali","Nejsom ten pravý",0,"d","1878493907",""],[4,"Kontrafakt","E.R.A.",2004,"d","3135374921",""],[4,"Kontrafakt","Keď jazdíme my",2004,"a","1783541637","SK"],[4,"Kontrafakt","Moji ľudia",2007,"d","3135374981",""],[4,"Kontrafakt","Stokujeme vonku",2003,"a","1783574833","SK"],[4,"Kontrafakt","Život je boj",2007,"d","3525206",""],[4,"Lipo","Ležím v tvé blízkosti",2008,"a","693556016","SK"],[4,"Majk Spirit","Hviezdy",0,"d","3180797741",""],[4,"Majk Spirit","Primetime",2011,"d","3180074431",""],[4,"Majk Spirit","Sen",2011,"d","3180797621",""],[4,"Momo","Aleluja",0,"a","1890415338","SK"],[4,"Orion","Teritorium",2003,"d","2654494512",""],[4,"PSH","Můj rap můj svět",2001,"d","1982712957",""],[4,"PSH","Praha",2001,"d","2654601132",""],[4,"PSH","Smíchov-Újezd",0,"d","2654606732",""],[4,"Paulie Garand","Nirvana",2013,"d","1225790392",""],[4,"Pil C","Apatia",0,"d","424035032",""],[4,"Pio Squad","Chtěl bych",2003,"a","909815992","SK"],[4,"Prago Union","Myšlenkovej pochod",0,"a","688884751","SK"],[4,"Rest","Panáky na zem",2010,"d","1157948762",""],[4,"Rytmus","Bengoro",2006,"d","3058482461",""],[4,"Rytmus","Technotronic Flow",2009,"d","3028526401",""],[4,"Rytmus","Verejný nepriateľ",2006,"d","2945659691",""],[4,"Rytmus","Zlatokopky",2009,"d","2945659701",""],[4,"Separ","Pirát",0,"d","1008052042",""],[4,"Sergei Barracuda","Antarktida",0,"d","3563268161",""],[4,"Sima","Spolu",0,"d","2287083067",""],[4,"Strapo","Daj peňáz",2012,"d","4087755631",""],[4,"Vec","Turista",2008,"a","688358915","SK"],[4,"Vladimir 518","Děti prázdnoty",0,"d","2654540852",""],[2,"2 Unlimited","No Limit",1993,"a","1537984200","SK"],[2,"2Pac","California Love",1995,"d","1285010242",""],[2,"Ace of Base","All That She Wants",1992,"a","293814576","SK"],[2,"Aerosmith","I Don't Want to Miss a Thing",1998,"a","217271368","SK"],[2,"Alanis Morissette","Ironic",1996,"a","1051426172","SK"],[2,"Aqua","Barbie Girl",1997,"a","1443758761","SK"],[2,"Backstreet Boys","Everybody (Backstreet's Back)",1997,"a","533020725","SK"],[2,"Bon Jovi","Always",1994,"a","1423285054","SK"],[2,"Britney Spears","...Baby One More Time",1998,"a","273143820","SK"],[2,"Bryan Adams","(Everything I Do) I Do It for You",1991,"a","1440784715","SK"],[2,"Cappella","U Got 2 Let the Music",1993,"a","364629664","SK"],[2,"Cher","Believe",1998,"a","73273491","SK"],[2,"Christina Aguilera","Genie in a Bottle",1999,"a","1308542773","SK"],[2,"Coolio","Gangsta's Paradise",1995,"a","1206676136","SK"],[2,"Corona","The Rhythm of the Night",1993,"a","1821144998","SK"],[2,"Culture Beat","Mr. Vain",1993,"a","505455655","SK"],[2,"Céline Dion","My Heart Will Go On",1997,"a","1745568934","SK"],[2,"Depeche Mode","Enjoy the Silence",1990,"a","1174246889","SK"],[2,"Dr. Alban","It's My Life",1992,"a","1614485758","SK"],[2,"Eiffel 65","Blue (Da Ba Dee)",1998,"a","257425447","SK"],[2,"Eminem","My Name Is",1999,"a","1440723327","SK"],[2,"Guns N' Roses","November Rain",1992,"a","1440896193","SK"],[2,"Haddaway","What Is Love",1993,"a","1731384547","SK"],[2,"Ice MC","Think About the Way",1994,"a","1821306809","SK"],[2,"La Bouche","Be My Lover",1995,"a","215933368","SK"],[2,"Lou Bega","Mambo No. 5 (A Little Bit Of...)",1999,"a","1322068804","SK"],[2,"MC Hammer","U Can't Touch This",1990,"a","724647729","SK"],[2,"Madonna","Frozen",1998,"a","952683","SK"],[2,"Madonna","Vogue",1990,"a","329064703","SK"],[2,"Mariah Carey","Hero",1993,"a","190174911","SK"],[2,"Metallica","Enter Sandman",1991,"a","1571983951","SK"],[2,"Metallica","Nothing Else Matters",1991,"a","1571984673","SK"],[2,"Michael Jackson","Black or White",1991,"a","322847191","SK"],[2,"Michael Jackson","They Don't Care About Us",1996,"a","310505569","SK"],[2,"Mr. President","Coco Jamboo",1996,"a","1877126088","SK"],[2,"Nirvana","Smells Like Teen Spirit",1991,"a","1440783625","SK"],[2,"Oasis","Wonderwall",1995,"a","1308494982","SK"],[2,"R.E.M.","Losing My Religion",1991,"a","1442996689","SK"],[2,"Radiohead","Creep",1992,"d","138547415",""],[2,"Real McCoy","Another Night",1994,"a","271452961","SK"],[2,"Rednex","Cotton Eye Joe",1994,"a","1297392650","SK"],[2,"Ricky Martin","Livin' la Vida Loca",1999,"a","192821659","SK"],[2,"Scatman John","Scatman (Ski-Ba-Bop-Ba-Dop-Bop)",1994,"a","330241516","SK"],[2,"Shania Twain","Man! I Feel Like a Woman!",1999,"a","1445668856","SK"],[2,"Snap!","Rhythm Is a Dancer",1992,"a","1437353056","SK"],[2,"Spice Girls","Wannabe",1996,"a","1573849255","SK"],[2,"TLC","Waterfalls",1995,"a","270246724","SK"],[2,"The Cranberries","Zombie",1994,"a","1440735264","SK"],[2,"The Notorious B.I.G.","Juicy",1994,"a","204669680","SK"],[2,"U2","One",1992,"a","1440729871","SK"],[2,"Vanilla Ice","Ice Ice Baby",1990,"a","716691562","SK"],[2,"Whigfield","Saturday Night",1994,"a","120152901","SK"],[2,"Whitney Houston","I Will Always Love You",1992,"a","388151901","SK"],[2,"Will Smith","Gettin' Jiggy wit It",1998,"a","161525098","SK"],[6,"Pesničky pre deti","Šošovička, hrášok, fazuľa",2010,"a","1622791832","SK"],[6,"Slovenské detské pesničky","Prší, Prší",2021,"a","1566830729","SK"],[6,"Pesničky pre deti","Muška",2010,"a","1622792117","SK"],[6,"Detské pesničky ČeskoSlovenska","Bolo raz jabĺčko krásne",2025,"a","1857378171","SK"],[6,"Pesničky pre deti","Medveďku, daj labku",2010,"a","1622791355","SK"],[6,"Slovenské detské pesničky","Išla Sova Na Tanec",2021,"a","1566830827","SK"],[6,"Slovenské detské pesničky","Pec Nám Spadla",2021,"a","1566831133","SK"],[6,"Slovenské detské pesničky & Michal Kentoš","Bola Babka, Mala Capka",2017,"a","1566829421","SK"],[6,"Slovenské detské pesničky & Michal Kentoš","Hlava, Ramená, Kolená, Palce",2017,"a","1566829126","SK"],[6,"Paci Pac","Ťapy Ťap",2015,"a","1051335112","SK"],[6,"Spievankovo","Ide ide vláčik",2006,"a","1368003271","SK"],[6,"Smejko a Tanculienka","VLK A Zajačik",2018,"a","1441914196","SK"],[6,"Peter Nagy","Carbicky",1987,"a","1533445049","SK"],[6,"Martina Fíha Jelenová","Bum Bác",2012,"a","1036970459","SK"],[6,"Tarajko a Popletajka","Autá, autá, autíčka",2023,"a","1698557959","SK"],[6,"Dúhalka","Duhalka",2018,"a","1707812979","SK"],[6,"Mici a Mňau","Vesmír",2019,"a","1451247138","SK"],[6,"Hanička a Murko","Autá",2017,"a","1503673607","SK"],[6,"Detské pesničky ČeskoSlovenska","Sniežik sa nám chumelí",2025,"a","1861909736","SK"],[6,"Dáda Patrasová","Draka Bolí Zub",1993,"a","1391893062","SK"],[6,"Paci Pac","Traktor",2021,"a","1594482346","SK"],[6,"Miro Jaros","Disko",2023,"a","1710056062","SK"],[6,"Spievankovo","Ide ide slon",2008,"a","1372719756","SK"],[6,"Smejko a Tanculienka","Šlapy šlapy",2019,"a","1482248649","SK"],[6,"Peter Nagy","Opica na bicykli",1987,"a","1533445243","SK"],[6,"UsmievAnka","Spiaci levík",2020,"a","1531423267","SK"],[6,"Mici a Mňau","Doma",2019,"a","1451247140","SK"],[6,"Hanička a Murko","Hasiči",2019,"a","1480572039","SK"],[6,"Detské pesničky ČeskoSlovenska","Slniečko sa zobudilo",2025,"a","1864537747","SK"],[6,"Dáda Patrasová","Strašidýlko Emílek",1987,"a","1384854555","SK"],[6,"Paci Pac","Vodník Ferko",2015,"a","1051335106","SK"],[6,"Miro Jaros","Pizza Dance",2023,"a","1710056065","SK"],[6,"Spievankovo","Rafaela stonožka",2006,"a","1368003276","SK"],[6,"Smejko a Tanculienka","Papagáj",2016,"a","1310818630","SK"],[6,"Peter Nagy, Beáta Dubasová & Vaso Patejdl","Ako bola objavená Amerika",1987,"a","1533445045","SK"],[6,"Fíha Tralala","Leporelo",2019,"a","1488195444","SK"],[6,"Tarajko a Popletajka","Ču Čua - Piráti Pozor",2018,"a","1446025460","SK"],[6,"UsmievAnka","Zimný vietor",2023,"a","1718240231","SK"],[6,"Dúhalka","Dve Malé Blchy",2023,"a","1735579625","SK"],[6,"Mici a Mňau","Škôlka",2019,"a","1451247121","SK"],[6,"Hanička a Murko","Pláva kačka po jazere",2017,"a","1503673944","SK"],[6,"Dáda Patrasová","Já Jsem Muzikant",1997,"a","1397665060","SK"],[6,"Miro Jaros","Strasidla",2018,"a","1401191556","SK"],[6,"Mária Podhradská, Richard Čanaky & Spievankovo","Kolo, kolo mlynské",2002,"a","1363056698","SK"],[6,"Peter Nagy","Letí slovo",1987,"a","1533445053","SK"],[6,"Fíha Tralala","Ťahal Dedko Repu",2019,"a","1488195446","SK"],[6,"UsmievAnka","Rolničky",2023,"a","1718239885","SK"],[6,"Dúhalka","Jednorožec",2022,"a","1610219922","SK"],[6,"Mici a Mňau & D. Greiner","Labky",2019,"a","1693575350","SK"],[6,"Miro Jaros & Nela","Nech Uz Nasnezi",2017,"a","1317226365","SK"],[6,"Mária Podhradská, Richard Čanaky & Spievankovo","Kukulienka, kde si bola?",2002,"a","1363056801","SK"],[6,"Fíha Tralala","Lastovičky",2019,"a","1488195441","SK"],[6,"Tarajko a Popletajka","Čokoláda",2018,"a","1446025641","SK"],[6,"Mária Podhradská, Richard Čanaky & Spievankovo","Spi, dieťatko, spi",2007,"a","1370871358","SK"],[6,"Peter Nagy, Beáta Dubasová & Vaso Patejdl","Gramofónoví ludkovia",1987,"a","1533445042","SK"],[6,"Peter Nagy & Beáta Dubasová","Chytlavý smiech",1987,"a","1533445258","SK"],[6,"Peter Nagy, Beáta Dubasová & Vaso Patejdl","Oriesky",1987,"a","1533445051","SK"],[6,"Slovenské detské pesničky & Michal Kentoš","Keď Si Šťastný",2017,"a","1566829121","SK"],[6,"Miro Jaros & Fíha Tralala","Žabiatko",2026,"a","6820745500","SK"],[6,"Miro Jaros & Fíha Tralala","Veľkonočný zajačik",2025,"a","1806700112","SK"],[6,"Dúhalka & Sníček","Sníček a Dúhalka",2020,"a","1586948829","SK"],[6,"Miro Jaros & Jakub Skapik","Uz sa tesim na Jeziska",2016,"a","1171339457","SK"],[6,"Dúhalka & Sníček","Kamarát",2020,"a","1586948838","SK"],[6,"Michal Kentoš & Slovenské detské pesničky","Rolničky, Rolničky",2017,"a","1721953559","SK"],[6,"Michal Kentoš & Slovenské detské pesničky","Do Hory, Do Lesa",2017,"a","1721953882","SK"],[6,"Dúhalka & Sníček","Noty",2020,"a","1586948834","SK"],[6,"Michal Kentoš & Slovenské detské pesničky","Keď Tá Jasná Hviezda",2017,"a","1721953569","SK"],[6,"Pesničky pre deti","Kukulienka",2010,"a","1622791674","SK"],[6,"Slovenské detské pesničky","Páslo Dievča Pávy",2021,"a","1566831457","SK"],[6,"Pesničky pre deti","Tancuj, tancuj, vykrúcaj",2010,"a","1622792487","SK"],[6,"Slovenské detské pesničky","Ťap, Ťap, Ťapušky",2021,"a","1566831471","SK"],[6,"Detské pesničky ČeskoSlovenska","Tancovala babka s dedkom",2026,"a","1873683224","SK"],[6,"Hanička a Murko","Na stavbe",2022,"a","1606055329","SK"],[6,"Dáda Patrasová","Statistika",1987,"a","1384854552","SK"],[6,"Paci Pac","Pes a Mačka",2017,"a","1549518737","SK"],[6,"UsmievAnka","Samohlásková pieseň",2020,"a","1531423074","SK"],[6,"Duhalka","Semafor",2018,"a","1446882210","SK"],[6,"Mici a Mňau","Sestričky",2019,"a","1451247141","SK"],[6,"Dáda Patrasová","Pojdte Tancovat (Give It Up)",2010,"a","688708236","SK"],[6,"Paci Pac","Zúbok",2016,"a","1152654094","SK"],[6,"Miro Jaros","U Babicky",2018,"a","1401191553","SK"],[6,"Smejko a Tanculienka","Strapatá",2024,"a","1770157313","SK"],[6,"Fíha Tralala","Bublanina",2019,"a","1488195439","SK"],[6,"Tarajko a Popletajka","Ide, Ide Vlak",2018,"a","1446025467","SK"]];
 
 /* Detské kolo: na odpoveď je vždy 15 sekúnd. Táto jediná
    konštanta riadi engine (deadline aj vypršanie), časovač na
@@ -1850,30 +1856,52 @@ function kidsMotifLabel(motifId){
    skladá jeho engine rovnako ako z hotových kategórií. */
 var MIN_CUSTOM_TRACKS = 10;
 var customCatsCache = null;
+function preserveCustomCatsBackup(rawStr){
+  /* Poškodené/nečitateľné uložené okruhy sa nikdy ticho
+     neprepíšu: pôvodný obsah zostane v zálohe. */
+  try{
+    if (rawStr && !localStorage.getItem("ps-custom-cats-backup"))
+      localStorage.setItem("ps-custom-cats-backup", rawStr);
+  }catch(e){}
+}
 function loadCustomCategories(){
   if (customCatsCache) return customCatsCache;
   var out=[];
-  try{
-    var raw=JSON.parse(localStorage.getItem("ps-custom-cats")||"[]");
-    if (Array.isArray(raw)) raw.forEach(function(c){
-      if (!c || typeof c.id!=="string" || typeof c.name!=="string" ||
-          !Array.isArray(c.tracks)) return;
-      var tracks=c.tracks.filter(function(t){
-        return t && t.artist && t.title && t.id;
-      }).map(function(t){
-        return { artist:String(t.artist).slice(0,80),
-                 title:String(t.title).slice(0,120),
-                 year:+t.year||0, id:String(t.id), country:t.country||"SK" };
+  var rawStr=null;
+  try{ rawStr=localStorage.getItem("ps-custom-cats"); }catch(e){}
+  if (rawStr){
+    try{
+      var raw=JSON.parse(rawStr);
+      if (!Array.isArray(raw)) throw new Error("not-array");
+      raw.forEach(function(c){
+        if (!c || typeof c.id!=="string" || typeof c.name!=="string" ||
+            !Array.isArray(c.tracks)) return;
+        var tracks=c.tracks.filter(function(t){
+          return t && t.artist && t.title && (t.id || t.trackId);
+        }).map(function(t){
+          return { artist:String(t.artist).slice(0,80),
+                   title:String(t.title).slice(0,120),
+                   year:+t.year||0, id:String(t.id||t.trackId),
+                   provider:t.provider==="d"?"d":"a",
+                   country:t.country||"SK" };
+        });
+        /* Okruh sa zachová aj keby mal málo pesničiek – načítanie
+           novej verzie nikdy nič nemaže ani neprepisuje. */
+        out.push({ id:c.id, name:c.name.slice(0,40),
+          kids:kidsCategoryIsKids({ name:c.name, tracks:tracks, kids:c.kids }),
+          tracks:tracks });
       });
-      if (tracks.length) out.push({ id:c.id, name:c.name.slice(0,40),
-        kids:kidsCategoryIsKids({ name:c.name, tracks:tracks, kids:c.kids }),
-        tracks:tracks });
-    });
-  }catch(e){}
+    }catch(e){ preserveCustomCatsBackup(rawStr); }
+  }
   customCatsCache=out;
   return out;
 }
 function saveCustomCategories(list){
+  try{
+    var cur=localStorage.getItem("ps-custom-cats");
+    if (cur){ try{ JSON.parse(cur); }
+      catch(e){ preserveCustomCatsBackup(cur); } }
+  }catch(e){}
   customCatsCache=list;
   try{ localStorage.setItem("ps-custom-cats", JSON.stringify(list)); }catch(e){}
 }
@@ -1906,7 +1934,8 @@ function createHostEngine(opts){
      okruh funguje pre hostí úplne rovnako ako hotová kategória. */
   var allTracks = TRACKS.map(function(t){
     return { catId:CATEGORIES[t[0]].id, artist:t[1], title:t[2], year:t[3],
-             provider:t[4], id:t[5], country:t[6]||"SK", kids:false };
+             provider:t[4], id:t[5], country:t[6]||"SK",
+             kids:!!(CATEGORIES[t[0]] && CATEGORIES[t[0]].kids) };
   });
   (config.customCategories||[]).forEach(function(cc){
     /* Detský okruh (aj uložený vo v11 bez príznaku) sa rozpozná
@@ -1915,7 +1944,8 @@ function createHostEngine(opts){
     var ccKids = kidsCategoryIsKids(cc);
     (cc.tracks||[]).forEach(function(t){
       allTracks.push({ catId:cc.id, artist:t.artist, title:t.title,
-        year:t.year||0, provider:"a", id:String(t.id), country:t.country||"SK",
+        year:t.year||0, provider:t.provider==="d"?"d":"a",
+        id:String(t.id), country:t.country||"SK",
         kids:ccKids });
     });
   });
@@ -3142,7 +3172,7 @@ window.addEventListener("popstate", function(){
    pevná verejná adresa, bez ohľadu na to, kde je hra otvorená. */
 var PUBLIC_ORIGIN = "https://filipacko.github.io";
 var PUBLIC_BASE = PUBLIC_ORIGIN+"/3-sekundy-slavy/";
-var PUBLIC_GAME_URL = PUBLIC_BASE+"?v=13";
+var PUBLIC_GAME_URL = PUBLIC_BASE+"?v=14";
 function isPublicOrigin(origin){
   var o = (origin===undefined)
     ? (function(){ try{ return location.origin||""; }catch(e){ return ""; } })()
@@ -3160,10 +3190,10 @@ function publicGameWarningHtml(id){
     +'Otvor verejnú hru a miestnosť vytvor tam – hostia sa potom pripoja cez QR kód alebo odkaz. '
     +'Vlastné okruhy uložené v tejto kópii sa na verejnej adrese nemusia ukázať.'
     +'<div style="height:12px"></div>'
-    +'<a class="btn btn-green" id="'+id+'-btn" href="'+PUBLIC_GAME_URL+'" target="_blank" rel="noopener">Otvoriť verejnú hru (v13)</a>'
+    +'<a class="btn btn-green" id="'+id+'-btn" href="'+PUBLIC_GAME_URL+'" target="_blank" rel="noopener">Otvoriť verejnú hru (v14)</a>'
     +'<p class="small" style="margin:10px 0 0;word-break:break-all;color:inherit;opacity:.85">'+PUBLIC_GAME_URL+'</p></div>';
 }
-/* Pozvánka pre hostí: ?v=13 je cache-bust (hosť so starou stránkou
+/* Pozvánka pre hostí: ?v=14 je cache-bust (hosť so starou stránkou
    v cache si vynúti načítanie aktuálnej), &p= je verzia protokolu,
    &t=s vlastný server / &t=m&b=N záložný MQTT broker, na ktorom
    hostiteľ práve je. Staré odkazy (#room=…&b=N) fungujú ďalej.
@@ -3171,7 +3201,7 @@ function publicGameWarningHtml(id){
 function inviteUrlFor(roomId, brokerIdx, transport){
   var hash="#room="+roomId+"&p="+PROTOCOL
     +(transport==="server" ? "&t=s" : "&t=m&b="+(brokerIdx||0));
-  return PUBLIC_BASE+"?v=13"+hash;
+  return PUBLIC_BASE+"?v=14"+hash;
 }
 function endpointKey(ep){
   if (!ep) return "-";
@@ -3710,7 +3740,8 @@ function renderHome(errorText){
   var chips = CATEGORIES.map(function(c){
     var on = homeSel.categories.indexOf(c.id)>=0;
     return '<button type="button" class="chip'+(on?" on":"")+'" data-cat="'+c.id+'" aria-pressed="'+on+'">'
-      + esc(c.name)+' <span class="cnt">'+categoryCount(c.id)+'</span></button>';
+      + esc(c.name)+' <span class="cnt">'+categoryCount(c.id)
+      +(c.kids?' · 2 obrázky':'')+'</span></button>';
   }).join("")
   + loadCustomCategories().map(function(c){
     var on = homeSel.categories.indexOf(c.id)>=0;
@@ -3761,6 +3792,8 @@ function renderHome(errorText){
     + 'a hra sama vytvorí okruh s desiatkami pesničiek (cieľ 60–100). '
     + 'Okruh sa uloží v tomto prehliadači, pri tvorení miestnosti ho vyberieš medzi kategóriami '
     + 'a môžeš ho kombinovať s hotovými. Hostia okruh u seba mať nemusia. '
+    + 'Detské pesničky sú v hre vždy ako vstavaná kategória – netreba ich '
+    + 'generovať ani ukladať, fungujú na každom zariadení. '
     + 'V detskom okruhu sa po zabzučaní vyberá len medzi 2 veľkými obrázkami '
     + 'a na odpoveď je '+(KIDS_ANSWER_MS/1000)+' sekúnd.</p>'
     + customListHtml
@@ -3836,7 +3869,9 @@ function renderHome(errorText){
     btn.disabled=true; btn.textContent="Vytváram miestnosť…";
     audio.unlock();
     var cats=homeSel.categories.filter(function(id){
-      return CATEGORIES.some(function(c){ return c.id===id; }) || !!customCategoryById(id);
+      var cc=customCategoryById(id);
+      return CATEGORIES.some(function(c){ return c.id===id; }) ||
+        (!!cc && cc.tracks.length>=MIN_CUSTOM_TRACKS);
     });
     startCreateRoom({ hostName:name, categories:cats,
                  customCategories:loadCustomCategories().filter(function(c){
@@ -4143,10 +4178,64 @@ function generatedExcluded(artist,title,allow){
        "best songs of all time"].indexOf(titleNorm)>=0) return true;
   return false;
 }
+/* Odolné vyhľadávanie pesničiek (v14): dotazy idú v malých
+   dávkach (max 3 naraz, s pauzou), každý má 12 s timeout,
+   jeden automatický retry a záložný zdroj Deezer. Na iPhone
+   (Safari) predtým zlyhalo celé generovanie, keď Apple
+   neodpovedal – teraz chyba jedného dotazu nezhodí ostatné
+   a generovanie zlyhá, len keď nepríde nič použiteľné. */
+var GEN_CONCURRENCY = 3, GEN_RETRY_DELAY_MS = 1200, GEN_QUERY_PAUSE_MS = 200;
+function genDelay(ms){
+  return ms>0 ? new Promise(function(r){ setTimeout(r,ms); })
+              : Promise.resolve();
+}
 function itunesSearch(term,country,limit){
   return jsonp("https://itunes.apple.com/search?term="+encodeURIComponent(term)
     +"&media=music&entity=song&limit="+(limit||50)
-    +"&country="+encodeURIComponent(country||"US"), 9000);
+    +"&country="+encodeURIComponent(country||"US"), 12000);
+}
+function deezerSearch(term,country,limit){
+  return jsonp("https://api.deezer.com/search?q="+encodeURIComponent(term)
+    +"&limit="+(limit||50)+"&output=jsonp", 12000).then(function(data){
+    var results=((data&&data.data)||[]).filter(function(d){
+      return d && d.id && d.preview && d.title && d.artist && d.artist.name;
+    }).map(function(d){
+      return { trackId:d.id, previewUrl:d.preview, provider:"d",
+        artistName:d.artist.name, trackName:d.title,
+        collectionName:(d.album&&d.album.title)||"",
+        primaryGenreName:"", releaseDate:"",
+        trackTimeMillis:(d.duration||0)*1000, kind:"song" };
+    });
+    return { results:results };
+  });
+}
+/* Jeden dotaz odolne: zdroj -> retry s pauzou -> záložný zdroj.
+   Prázdny výsledok tiež skúsi zálohu (rate limit vie vrátiť
+   prázdno namiesto chyby). */
+function resilientSearch(search, fallback, term, country, limit, retryDelayMs){
+  function tryFallback(){
+    if (!fallback) return null;
+    return Promise.resolve()
+      .then(function(){ return fallback(term,country,limit); });
+  }
+  function attempt(isRetry){
+    return Promise.resolve()
+      .then(function(){ return search(term,country,limit); })
+      .then(function(data){
+        if (data && data.results && data.results.length) return data;
+        var fb=tryFallback();
+        return fb ? fb.then(function(d2){
+          return (d2 && d2.results && d2.results.length) ? d2 : data;
+        }, function(){ return data; }) : data;
+      }, function(err){
+        if (!isRetry)
+          return genDelay(retryDelayMs).then(function(){ return attempt(true); });
+        var fb=tryFallback();
+        if (fb) return fb;
+        throw err;
+      });
+  }
+  return attempt(false);
 }
 /* Prísny detský filter: skladba prejde, len ak je interpret na
    detskom zozname (Peter Nagy len z detských albumov), alebo má
@@ -4229,7 +4318,7 @@ function collectGeneratedTracks(phrase, opts){
         c={ artist:artist, title:title,
             year:r.releaseDate?+String(r.releaseDate).slice(0,4)||0:0,
             id:id, country:q.country||"US", genre:r.primaryGenreName||"",
-            album:album, curated:false,
+            album:album, curated:false, provider:r.provider==="d"?"d":"a",
             hits:0, rankScore:0, artistBonus:0, scoreAcc:0, genericHits:0 };
         byId[id]=c; byTitle[titleKey]=c;
         altKeys.forEach(function(k){ if (!byTitle[k]) byTitle[k]=c; });
@@ -4257,25 +4346,37 @@ function collectGeneratedTracks(phrase, opts){
     });
   }
   var idx=0;
+  var fallback=("fallbackSearch" in opts) ? opts.fallbackSearch
+    : (opts.search ? null : deezerSearch);
+  var retryDelayMs=opts.retryDelayMs!=null ? opts.retryDelayMs
+    : GEN_RETRY_DELAY_MS;
+  var pauseMs=opts.pauseMs!=null ? opts.pauseMs : GEN_QUERY_PAUSE_MS;
   function worker(){
     if (idx>=plan.queries.length) return Promise.resolve();
     if (opts.isCancelled && opts.isCancelled()) return Promise.resolve();
     var q=plan.queries[idx++];
-    return Promise.resolve()
-      .then(function(){ return search(q.term,q.country,q.limit); })
+    return resilientSearch(search, fallback, q.term, q.country, q.limit,
+                           retryDelayMs)
       .then(function(data){ ingest(data,q); })
       .catch(function(){ failures++; })
       .then(function(){
         done++;
-        if (opts.onProgress) opts.onProgress(done,total,candidates.length);
-        return worker();
+        if (opts.onProgress)
+          opts.onProgress(done,total,candidates.length,failures);
+        return genDelay(pauseMs).then(worker);
       });
   }
-  return Promise.all([worker(),worker(),worker()]).then(function(){
+  var workers=[];
+  for (var wi=0; wi<Math.min(GEN_CONCURRENCY,total); wi++) workers.push(worker());
+  return Promise.all(workers).then(function(){
     if (opts.isCancelled && opts.isCancelled())
       return { tracks:[], found:0, failures:failures, queries:total, cancelled:true,
                strictKids:!!plan.strictKids };
-    if (failures>=total && total>0) throw new Error("search-failed");
+    if (failures>=total && total>0){
+      var err=new Error("search-failed");
+      err.code="search-failed"; err.failures=failures; err.queries=total;
+      throw err;
+    }
     candidates.forEach(function(c){
       c.score=c.scoreAcc+Math.min(c.hits,4)*3;
       if (plan.decade && c.year){
@@ -4315,8 +4416,10 @@ function collectGeneratedTracks(phrase, opts){
     }
     return { tracks:selected.map(function(c){
                return { artist:c.artist, title:c.title, year:c.year,
-                        id:c.id, country:c.country }; }),
+                        id:c.id, country:c.country,
+                        provider:c.provider||"a" }; }),
              found:candidates.length, failures:failures, queries:total,
+             succeeded:total-failures,
              themes:plan.themes, strictKids:!!plan.strictKids };
   });
 }
@@ -4338,7 +4441,7 @@ function renderCustomEditor(editId){
     tracks:existing?existing.tracks.slice():[],
     results:[], query:"", error:"", searching:false,
     phrase:existing?existing.name:"", generating:false,
-    genProgress:null, genError:"", genFound:0, genToken:0,
+    genProgress:null, genError:"", genFound:0, genToken:0, genNote:"",
     minTracks:existing?MIN_CUSTOM_TRACKS:GEN_MIN };
   S.view="custom"; S.renderSig=null; hideBanner();
   drawCustomEditor();
@@ -4390,6 +4493,10 @@ function drawCustomEditor(){
       :(ed.tracks.length?"Vygenerovať znova z frázy":"Vytvoriť okruh z frázy"))+'</button>'
     +progressHtml
     +(ed.genError?'<div class="err">'+esc(ed.genError)+'</div>':'')
+    +(ed.genNote?'<p class="ok">'+esc(ed.genNote)+'</p>':'')
+    +'<p class="muted small">Vlastný okruh sa uloží len v tomto prehliadači '
+    +'na tomto zariadení. Detské pesničky netreba generovať – sú v hre vždy '
+    +'ako vstavaná kategória na úvodnej obrazovke.</p>'
     +(ed.genFound && !ed.generating && ed.tracks.length
       ? '<p class="ok">Okruh je hotový: '+ed.tracks.length+' pesničiek '
         +'(z '+ed.genFound+' nájdených kandidátov). Skontroluj zoznam nižšie, '
@@ -4499,18 +4606,19 @@ function generateCustomFromPhrase(){
   if (!phrase){ toast("Napíš frázu, napríklad „svetové hity all time“."); return; }
   if (!ed.name.trim() || normalizeText(ed.name)===normalizeText(phrase))
     ed.name=phrase.charAt(0).toUpperCase()+phrase.slice(1);
-  ed.generating=true; ed.genError=""; ed.error=""; ed.genFound=0;
+  ed.generating=true; ed.genError=""; ed.error=""; ed.genFound=0; ed.genNote="";
   ed.genProgress={ done:0, total:planSearches(phrase).queries.length, found:0 };
   var token=++ed.genToken;
   drawCustomEditor();
   collectGeneratedTracks(phrase, {
     isCancelled:function(){ return customEdit!==ed || ed.genToken!==token; },
-    onProgress:function(done,total,found){
+    onProgress:function(done,total,found,failures){
       if (customEdit!==ed || ed.genToken!==token) return;
-      ed.genProgress={ done:done, total:total, found:found };
+      ed.genProgress={ done:done, total:total, found:found, failures:failures||0 };
       var el=$("#gen-progress-text"), bar=$("#gen-bar-fill");
       if (el) el.textContent="Hľadám pesničky… krok "+done+" z "+total
-        +" · nájdených "+found;
+        +" · nájdených "+found
+        +(failures?" · "+failures+" dotazov bez odpovede, pokračujem":"");
       if (bar) bar.style.width=Math.round(done/Math.max(1,total)*100)+"%";
     }
   }).then(function(res){
@@ -4518,21 +4626,41 @@ function generateCustomFromPhrase(){
     ed.generating=false; ed.genProgress=null; ed.genFound=res.found;
       ed.kids=!!res.strictKids || kidsNameLooksKids(phrase);
     if (res.tracks.length<GEN_MIN){
-      ed.genError="Pre frázu „"+phrase+"“ sa našlo len "+res.tracks.length
-        +" pesničiek s ukážkou (treba aspoň "+GEN_MIN+"). "
-        +"Skús frázu upraviť – napríklad pridať žáner alebo desaťročie "
-        +"(„rock 80. roky“, „tanečné hity 2000s“), alebo použi príklad vyššie.";
-      if (res.tracks.length>=MIN_CUSTOM_TRACKS) ed.tracks=res.tracks;
+      /* Málo výsledkov nikdy neprepíše pesničky, ktoré už
+         v okruhu boli – pôvodný zoznam zostáva zachovaný. */
+      var kept=ed.tracks.length>res.tracks.length;
+      ed.genError=(res.failures>0
+        ? "Zdroj pesničiek neodpovedal na "+res.failures+" z "+res.queries
+          +" dotazov, preto sa pre frázu „"+phrase+"“ našlo len "
+          +res.tracks.length+" pesničiek (treba aspoň "+GEN_MIN+"). "
+          +"Skús to o chvíľu znova."
+        : "Pre frázu „"+phrase+"“ sa našlo len "+res.tracks.length
+          +" pesničiek s ukážkou (treba aspoň "+GEN_MIN+"). "
+          +"Skús frázu upraviť – napríklad pridať žáner alebo desaťročie "
+          +"(„rock 80. roky“, „tanečné hity 2000s“), alebo použi príklad vyššie.")
+        +(kept ? " Pôvodné pesničky v okruhu ("+ed.tracks.length
+                 +") zostali zachované." : "");
+      if (!kept && res.tracks.length>=MIN_CUSTOM_TRACKS)
+        ed.tracks=res.tracks;
     } else {
       ed.tracks=res.tracks;
+      if (res.failures>0)
+        ed.genNote="Hotovo: "+res.tracks.length+" pesničiek. Zdroj neodpovedal na "
+          +res.failures+" z "+res.queries+" dotazov, použili sa výsledky, "
+          +"ktoré prišli.";
       toast("Okruh vygenerovaný: "+res.tracks.length+" pesničiek. Ulož ho nižšie.");
     }
     drawCustomEditor();
   }).catch(function(){
     if (customEdit!==ed || ed.genToken!==token) return;
     ed.generating=false; ed.genProgress=null;
-    ed.genError="Generovanie okruhu zlyhalo – vyhľadávanie pesničiek neodpovedalo. "
-      +"Skontroluj internetové pripojenie a skús Vytvoriť okruh z frázy znova.";
+    ed.genError="Generovanie okruhu zlyhalo – zdroj pesničiek (Apple ani "
+      +"záložný Deezer) neodpovedal ani na jeden dotaz. Nie je to chyba "
+      +"tvojho internetu, zdroj je pravdepodobne preťažený. Skús to o minútu "
+      +"znova. Uložené okruhy aj vstavané kategórie vrátane Detských "
+      +"pesničiek fungujú ďalej."
+      +(ed.tracks.length ? " Pôvodné pesničky v okruhu ("+ed.tracks.length
+                            +") zostali zachované." : "");
     drawCustomEditor();
   });
 }
@@ -4542,8 +4670,8 @@ function searchCustomTracks(){
   ed.query=q;
   if (!q){ toast("Napíš interpreta alebo názov pesničky."); return; }
   ed.searching=true; ed.error=""; drawCustomEditor();
-  jsonp("https://itunes.apple.com/search?term="+encodeURIComponent(q)
-        +"&media=music&entity=song&limit=25&country=SK", 9000)
+  resilientSearch(itunesSearch, deezerSearch, q, "SK", 25,
+                  GEN_RETRY_DELAY_MS)
   .then(function(data){
     if (customEdit!==ed) return;
     ed.searching=false;
@@ -4554,7 +4682,7 @@ function searchCustomTracks(){
       if (seen[id]) return; seen[id]=true;
       out.push({ artist:String(r.artistName), title:String(r.trackName),
         year:r.releaseDate?+String(r.releaseDate).slice(0,4)||0:0,
-        id:id, country:"SK" });
+        id:id, country:"SK", provider:r.provider==="d"?"d":"a" });
     });
     ed.results=out;
     if (!out.length)
@@ -4564,8 +4692,9 @@ function searchCustomTracks(){
   .catch(function(){
     if (customEdit!==ed) return;
     ed.searching=false; ed.results=[];
-    ed.error="Vyhľadávanie pesničiek zlyhalo – server neodpovedal. "
-      +"Skontroluj internetové pripojenie a skús Hľadať znova.";
+    ed.error="Vyhľadávanie pesničiek zlyhalo – zdroj (Apple ani záložný "
+      +"Deezer) neodpovedal. Nie je to chyba tvojho internetu, skús Hľadať "
+      +"o chvíľu znova.";
     drawCustomEditor();
   });
 }
@@ -5337,7 +5466,7 @@ function renderJoinError(text, kind){
 function reloadFreshPage(){
   /* Aj obnovenie ide na kanonickú verejnú adresu, nie na kópiu,
      v ktorej je stránka práve otvorená. */
-  location.assign(PUBLIC_BASE+"?v=13&cb="+Date.now()+location.hash);
+  location.assign(PUBLIC_BASE+"?v=14&cb="+Date.now()+location.hash);
 }
 function renderReconnecting(){
   if (S.state){ showBanner("Pripojenie sa obnovuje…"); S.view="room"; return; }
@@ -6062,23 +6191,23 @@ function runSelftest(){
   check("detský čas je jedna konštanta 15 s (engine aj popisy)",
     KIDS_ANSWER_MS===15000 && TIMING.kidsAnswerMs===15000);
   check("odkaz pre hostí nesie cache-bust, protokol aj broker",
-    /\?v=13#room=ps3-test&p=2&t=m&b=1$/.test(inviteUrlFor("ps3-test",1,"mqtt")));
+    /\?v=14#room=ps3-test&p=2&t=m&b=1$/.test(inviteUrlFor("ps3-test",1,"mqtt")));
   check("odkaz na vlastný server nesie &t=s",
-    /\?v=13#room=ps3-test&p=2&t=s$/.test(inviteUrlFor("ps3-test",null,"server")));
+    /\?v=14#room=ps3-test&p=2&t=s$/.test(inviteUrlFor("ps3-test",null,"server")));
   check("pozvánka je vždy kanonická verejná adresa, aj z cudzieho originu",
     inviteUrlFor("ps3-test",null,"server")===
-      "https://filipacko.github.io/3-sekundy-slavy/?v=13#room=ps3-test&p=2&t=s" &&
+      "https://filipacko.github.io/3-sekundy-slavy/?v=14#room=ps3-test&p=2&t=s" &&
     inviteUrlFor("ps3-test",1,"mqtt").indexOf(
-      "https://filipacko.github.io/3-sekundy-slavy/?v=13#room=")===0 &&
-    PUBLIC_GAME_URL==="https://filipacko.github.io/3-sekundy-slavy/?v=13");
+      "https://filipacko.github.io/3-sekundy-slavy/?v=14#room=")===0 &&
+    PUBLIC_GAME_URL==="https://filipacko.github.io/3-sekundy-slavy/?v=14");
   check("mimo verejného originu je vytvorenie miestnosti zablokované",
     canCreateRoomHere("https://nieco.metaaiivm.com")===false &&
     canCreateRoomHere("null")===false &&
     canCreateRoomHere("")===false &&
     canCreateRoomHere("https://filipacko.github.io")===true);
-  check("varovanie mimo verejnej adresy nesie tlačidlo na v13",
+  check("varovanie mimo verejnej adresy nesie tlačidlo na v14",
     publicGameWarningHtml("public-game-warning").indexOf(
-      'href="https://filipacko.github.io/3-sekundy-slavy/?v=13"')>=0);
+      'href="https://filipacko.github.io/3-sekundy-slavy/?v=14"')>=0);
   renderHome();
   check("domov: popis detského kola hovorí 15 sekúnd na odpoveď",
     app.innerHTML.indexOf("na odpoveď je 15 sekúnd")>=0);
@@ -6123,9 +6252,44 @@ function runSelftest(){
       JSON.parse(got[0].payload).n==="Žluťoučký" &&
       got[2].topic==="ps3/v1/x/h");
   })();
-  check("katalóg má 307 skladieb", TRACKS.length===307);
-  check("6 kategórií, každá aspoň 20 skladieb",
+  check("katalóg má 391 skladieb (307 + 84 detských)", TRACKS.length===391);
+  check("7 kategórií, každá aspoň 20 skladieb",
     CATEGORIES.every(function(c){ return categoryCount(c.id)>=20; }));
+  (function(){
+    /* Vstavané Detské pesničky: vždy v hre, bez localStorage,
+       dosť pesničiek a každá s motívom z názvu pre obrázkové kolo. */
+    var kidsIdx=CATEGORIES.findIndex(function(c){ return c.id==="detske-pesnicky"; });
+    var kidsTracks=TRACKS.filter(function(t){ return t[0]===kidsIdx; });
+    var kidsArtists=kidsTracks.map(function(t){ return t[1]; }).join(" | ");
+    check("vstavaná kategória Detské pesničky existuje a je detská",
+      kidsIdx>=0 && CATEGORIES[kidsIdx].kids===true &&
+      CATEGORIES[kidsIdx].name==="Detské pesničky");
+    check("vstavané detské pesničky: 60–100, každá s motívom z názvu",
+      kidsTracks.length>=60 && kidsTracks.length<=100 &&
+      kidsTracks.every(function(t){ return !!kidsMotifFromTitle(t[2]); }));
+    check("vstavané detské pesničky: Paci Pac, Miro Jaroš, Spievankovo, Smejko, Fíha, Dúhalka",
+      /Paci Pac/.test(kidsArtists) && /Miro Jaros|Miro Jaroš/.test(kidsArtists) &&
+      /Spievankovo/.test(kidsArtists) && /Smejko a Tanculienka/.test(kidsArtists) &&
+      /Fíha/.test(kidsArtists) && /Dúhalka|Duhalka/.test(kidsArtists) &&
+      /Peter Nagy/.test(kidsArtists) &&
+      !/Elán|Tublatanka/.test(kidsArtists));
+    check("vstavané detské pesničky majú ID ukážky a krajinu SK",
+      kidsTracks.every(function(t){ return t[4]==="a" && !!t[5] && t[6]==="SK"; }));
+    /* Uložené vlastné okruhy prežijú načítanie novej verzie:
+       ulož, zahoď cache (ako nové načítanie stránky), načítaj. */
+    var origCats=loadCustomCategories();
+    var probe=[{ id:"custom-probe-v14", name:"Detská hudba", kids:true,
+      tracks:[{ artist:"Paci Pac", title:"Traktor", year:2021,
+                id:"1594482346", provider:"a", country:"SK" }] }];
+    saveCustomCategories(probe);
+    customCatsCache=null;
+    var reloaded=loadCustomCategories();
+    check("uložený vlastný okruh prežije nové načítanie verzie",
+      reloaded.length===1 && reloaded[0].id==="custom-probe-v14" &&
+      reloaded[0].kids===true && reloaded[0].tracks.length===1 &&
+      reloaded[0].tracks[0].title==="Traktor");
+    saveCustomCategories(origCats);
+  })();
 
   var chain0=deriveRoomChannel("0123456789abcdef0123456789abcdef")
     .then(function(ch){
@@ -6695,7 +6859,7 @@ function runSelftest(){
       check("prepnutie na záložný broker vytvorí miestnosť",
         !!S.engine && S.brokerIdx===1);
       check("pozvánka nesie cache-bust, protokol, broker a 128-bitové ID",
-        /^https:\/\/filipacko\.github\.io\/3-sekundy-slavy\/\?v=13#room=[0-9a-f]{32}&p=2&t=m&b=1$/.test(S.inviteUrl));
+        /^https:\/\/filipacko\.github\.io\/3-sekundy-slavy\/\?v=14#room=[0-9a-f]{32}&p=2&t=m&b=1$/.test(S.inviteUrl));
       check("QR kód sa vytvoril bez CDN",
         !!($("#qr-wrap") && $("#qr-wrap").innerHTML.indexOf("<svg")>=0));
       /* 4. výpadok brokera hostiteľa v lobby: banner, miestnosť
@@ -7209,6 +7373,83 @@ function runSelftest(){
   });
 
   step(function(){
+    /* Odolné generovanie (v14, prípad iPhone): timeout jedného
+       dotazu sa zopakuje, úplne mŕtvy dotaz obslúži záložný
+       zdroj, ďalší mŕtvy dotaz generovanie nezhodí a dotazy
+       idú najviac 3 naraz. */
+    var active=0, maxActive=0, attempts={}, seq=900000;
+    function mkTrack(artist,title,provider){
+      seq++;
+      return { trackId:seq, previewUrl:"https://x/"+seq, provider:provider||"a",
+        artistName:artist, trackName:title,
+        collectionName:"Pesničky pre deti",
+        primaryGenreName:"Children’s Music", releaseDate:"2020-01-01",
+        trackTimeMillis:180000, kind:"song" };
+    }
+    function artistFor(term){
+      if (term==="detské pesničky" || term==="pesničky pre deti")
+        return "Slovenské detské pesničky";
+      if (term==="Peter Nagy deťom") return "Peter Nagy";
+      if (term==="Spievankovo")
+        return "Mária Podhradská, Richard Čanaky & Spievankovo";
+      if (term==="Tárajko a Popletajka") return "Tarajko a Popletajka";
+      if (term==="Fíha tralala") return "Fíha Tralala";
+      if (term.indexOf("Bum Bác")===0) return "Martina Fíha Jelenová";
+      return term;
+    }
+    function flaky(term){
+      attempts[term]=(attempts[term]||0)+1;
+      active++; if (active>maxActive) maxActive=active;
+      return new Promise(function(resolve,reject){
+        setTimeout(function(){
+          active--;
+          if (term==="Paci Pac" && attempts[term]===1)
+            return reject(new Error("timeout"));
+          if (term==="Dúhalka" || term==="UsmievAnka")
+            return reject(new Error("network"));
+          var out=[];
+          for (var i=0;i<6;i++)
+            out.push(mkTrack(artistFor(term), term+" pesnička "+i));
+          resolve({ results:out });
+        }, 5);
+      });
+    }
+    function fallback(term){
+      if (term!=="Dúhalka") return Promise.reject(new Error("network"));
+      return Promise.resolve({ results:[
+        mkTrack("Dúhalka","Jednorožec","d"),
+        mkTrack("Dúhalka","Semafor","d"),
+        mkTrack("Dúhalka","Dve malé blchy","d") ] });
+    }
+    return collectGeneratedTracks("detská hudba", {
+      search:flaky, fallbackSearch:fallback,
+      retryDelayMs:0, pauseMs:0
+    }).then(function(res){
+      check("generovanie: timeout dotazu sa automaticky zopakuje",
+        attempts["Paci Pac"]===2 &&
+        res.tracks.some(function(t){ return t.artist==="Paci Pac"; }));
+      check("generovanie: mŕtvy dotaz obslúži záložný zdroj (Deezer)",
+        res.tracks.some(function(t){
+          return t.artist==="Dúhalka" && t.provider==="d"; }));
+      check("generovanie prežije zlyhanie časti dotazov (čiastočné výsledky)",
+        res.failures===1 && res.succeeded===res.queries-1 &&
+        res.tracks.length>=30);
+      check("generovanie: dotazy idú v dávkach najviac 3 naraz",
+        maxActive<=GEN_CONCURRENCY && maxActive>=2 && GEN_CONCURRENCY===3);
+      return collectGeneratedTracks("detská hudba", {
+        search:function(){ return Promise.reject(new Error("timeout")); },
+        fallbackSearch:function(){ return Promise.reject(new Error("network")); },
+        retryDelayMs:0, pauseMs:0
+      }).then(function(){
+        check("generovanie zlyhá, len keď neodpovie nič", false);
+      }, function(err){
+        check("generovanie zlyhá, len keď neodpovie nič",
+          err && err.code==="search-failed" && err.failures===err.queries);
+      });
+    });
+  });
+
+  step(function(){
     /* Ovládanie hostiteľa + unikátne mená + neopakovanie pesničiek. */
     var gs=[];
     var e=makeRoom({ hostName:"HostP", categories:["sk-klasiky"],
@@ -7540,7 +7781,7 @@ function runSelftest(){
   });
 
   step(function(){
-    /* Detské kolo (v13): len 2 veľké obrázky charakteristické
+    /* Detské kolo (v14): len 2 veľké obrázky charakteristické
        pre pesničku, motívy odlišné, správny motív = pesnička,
        nerozpoznateľná detská pesnička sa vymení, nedetské kolo
        má naďalej 4 textové možnosti, obrázok je deterministický. */

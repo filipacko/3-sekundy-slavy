@@ -370,7 +370,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
    začiatku pesničky.
    ============================================================ */
 
-var GAME_VERSION = "v17 · 31. 12. 2026";
+var GAME_VERSION = "v18 · 31. 12. 2026";
 /* Verzia protokolu miestnosti. Nesie ju pozvánka (&p=), hello/join
    aj odpovede hostiteľa. Hosť so staršou stránkou z cache dostane
    jasnú hlášku a obnovenie stránky, nie tiché zlyhanie. Protokol 2
@@ -400,7 +400,7 @@ var TRACKS = [[1,"Abraxas","Karel drogy nebere",1982,"a","1387658391","SK"],[1,"
 var KIDS_ANSWER_MS = 15000;
 var TIMING = {
   countdownMs: 3500, resumeMs: 1800, answerMs: 7000, previewMs: 30000,
-  /* po odhalení sa ďalšia pesnička spustí sama po 5 s (v17);
+  /* po odhalení sa ďalšia pesnička spustí sama po 5 s (v18);
      hostiteľ ju môže pozastaviť, tlačidlo zostáva na okamžité
      pokračovanie. Na poslednej pesničke sa automaticky neposúva,
      výsledok hry si skupina pozrie v pokoji. */
@@ -2129,7 +2129,7 @@ function createHostEngine(opts){
   var replacements = 0;
   var manualReplacements = 0;
   var paused = false, pausedAnswerLeftMs = null;
-  /* Automatická ďalšia pesnička (v17): po odhalení beží odpočet
+  /* Automatická ďalšia pesnička (v18): po odhalení beží odpočet
      a ďalšia pesnička sa spustí sama, bez klikania. Hostiteľ ho
      môže pozastaviť a znova spustiť; na poslednej pesničke sa
      automaticky neposúva (výsledok hry sa nepreskakuje). */
@@ -2858,7 +2858,7 @@ function jsonp(url, timeoutMs){
     document.head.appendChild(script);
   });
 }
-/* ID ukážok, ktoré audit v17 našiel ako cudziu verziu pod
+/* ID ukážok, ktoré audit v18 našiel ako cudziu verziu pod
    menom originálneho interpreta (iný účet interpreta v Apple
    katalógu). Staré uložené okruhy s týmito ID sa pri hre
    potichu presmerujú na overený originál. */
@@ -3469,10 +3469,10 @@ window.addEventListener("popstate", function(){
    pevná verejná adresa, bez ohľadu na to, kde je hra otvorená. */
 var PUBLIC_ORIGIN = "https://filipacko.github.io";
 var PUBLIC_BASE = PUBLIC_ORIGIN+"/3-sekundy-slavy/";
-var PUBLIC_GAME_URL = PUBLIC_BASE+"?v=17";
+var PUBLIC_GAME_URL = PUBLIC_BASE+"?v=18";
 function isPublicOrigin(origin){
   var o = (origin===undefined)
-    ? (function(){ try{ return location.origin||""; }catch(e){ return ""; } })()
+    ? (function(){ try{ return location.protocol+"//"+location.host; }catch(e){ return ""; } })()
     : origin;
   return o===PUBLIC_ORIGIN;
 }
@@ -3487,10 +3487,10 @@ function publicGameWarningHtml(id){
     +'Otvor verejnú hru a miestnosť vytvor tam – hostia sa potom pripoja cez QR kód alebo odkaz. '
     +'Vlastné okruhy uložené v tejto kópii sa na verejnej adrese nemusia ukázať.'
     +'<div style="height:12px"></div>'
-    +'<a class="btn btn-green" id="'+id+'-btn" href="'+PUBLIC_GAME_URL+'" target="_blank" rel="noopener">Otvoriť verejnú hru (v17)</a>'
+    +'<a class="btn btn-green" id="'+id+'-btn" href="'+PUBLIC_GAME_URL+'" target="_blank" rel="noopener">Otvoriť verejnú hru (v18)</a>'
     +'<p class="small" style="margin:10px 0 0;word-break:break-all;color:inherit;opacity:.85">'+PUBLIC_GAME_URL+'</p></div>';
 }
-/* Pozvánka pre hostí: ?v=17 je cache-bust (hosť so starou stránkou
+/* Pozvánka pre hostí: ?v=18 je cache-bust (hosť so starou stránkou
    v cache si vynúti načítanie aktuálnej), &p= je verzia protokolu,
    &t=s vlastný server / &t=m&b=N záložný MQTT broker, na ktorom
    hostiteľ práve je. Staré odkazy (#room=…&b=N) fungujú ďalej.
@@ -3498,7 +3498,7 @@ function publicGameWarningHtml(id){
 function inviteUrlFor(roomId, brokerIdx, transport){
   var hash="#room="+roomId+"&p="+PROTOCOL
     +(transport==="server" ? "&t=s" : "&t=m&b="+(brokerIdx||0));
-  return PUBLIC_BASE+"?v=17"+hash;
+  return PUBLIC_BASE+"?v=18"+hash;
 }
 function endpointKey(ep){
   if (!ep) return "-";
@@ -4549,7 +4549,7 @@ function cleanTitleKey(title){
     .replace(/\b(feat|ft|featuring)\b.*$/i," ")
     .replace(/\b(remaster|remastered|version|edit|mix)\b.*$/i," "));
 }
-/* Len originál (v17): do hry smie ísť len pesnička od
+/* Len originál (v18): do hry smie ísť len pesnička od
    interpreta, ktorý je uvedený ako jej tvorca/originálny
    interpret. Cover, tribute, karaoke, instrumental, remix,
    live, acoustic/unplugged, „in the style of“, verzie od
@@ -4592,7 +4592,7 @@ function originalVersionExcluded(artist,title,album){
   return false;
 }
 function generatedExcluded(artist,title,allow,album){
-  /* allow sa od v17 ignoruje: cover/remix/live/instrumental
+  /* allow sa od v18 ignoruje: cover/remix/live/instrumental
      sa nepovolí ani vtedy, keď ich fráza výslovne spomenie */
   if (originalVersionExcluded(artist,title,album)) return true;
   var titleNorm=normalizeText(title);
@@ -4695,7 +4695,7 @@ function collectGeneratedTracks(phrase, opts){
   var search=opts.search||itunesSearch;
   var plan=planSearches(phrase);
   var norm=normalizeText(phrase);
-  var allow={}; /* v17: len originál, žiadne výnimky pre frázu */
+  var allow={}; /* v18: len originál, žiadne výnimky pre frázu */
   var byId={}, byTitle={}, candidates=[];
   var done=0, failures=0, total=plan.queries.length;
   function ingest(data,q){
@@ -6179,7 +6179,7 @@ function renderJoinError(text, kind){
 function reloadFreshPage(){
   /* Aj obnovenie ide na kanonickú verejnú adresu, nie na kópiu,
      v ktorej je stránka práve otvorená. */
-  location.assign(PUBLIC_BASE+"?v=17&cb="+Date.now()+location.hash);
+  location.assign(PUBLIC_BASE+"?v=18&cb="+Date.now()+location.hash);
 }
 function renderReconnecting(){
   if (S.state){ showBanner("Pripojenie sa obnovuje…"); S.view="room"; return; }
@@ -6568,7 +6568,7 @@ function renderRoom(force){
         +'<p class="muted small">'+esc(r.categoryName)+'</p></div>'
         +scoreboardHtml(st);
       var lastSong=st.roundIndex+1>=st.totalSongs;
-      /* Automatická ďalšia pesnička (v17): odpočet beží od
+      /* Automatická ďalšia pesnička (v18): odpočet beží od
          hostiteľa, vidia ho všetci; tlačidlo zostáva na okamžité
          pokračovanie a hostiteľ môže odpočet pozastaviť. */
       if (!lastSong && (st.autoNextAtMs || st.autoNextPaused))
@@ -6834,7 +6834,16 @@ function startTick(){
       if (st.autoNextPaused)
         anl.textContent="Automatický posun je pozastavený.";
       else if (st.autoNextAtMs){
-        var leftS=Math.max(1, Math.ceil((st.autoNextAtMs-hostNow)/1000));
+        /* Hosť bez ešte ustáleného posunu hodín počíta odpočet
+           z časov hostiteľa v stave a miestneho času od jeho
+           prijatia, takže odpočet beží synchronizovane aj jemu. */
+        var leftMs=(S.role!=="host" && !S.offsetMs &&
+                    st.hostNowMs && S.stateAt)
+          ? (st.autoNextAtMs-st.hostNowMs)-(Date.now()-S.stateAt)
+          : st.autoNextAtMs-hostNow;
+        var leftS=Math.max(1, Math.ceil(leftMs/1000));
+        if (st.autoNextMs>0)
+          leftS=Math.min(leftS, Math.ceil(st.autoNextMs/1000));
         anl.textContent="Ďalšia pesnička o "+leftS+"…";
       }
     }
@@ -6991,23 +7000,23 @@ function runSelftest(){
   check("detský čas je jedna konštanta 15 s (engine aj popisy)",
     KIDS_ANSWER_MS===15000 && TIMING.kidsAnswerMs===15000);
   check("odkaz pre hostí nesie cache-bust, protokol aj broker",
-    /\?v=17#room=ps3-test&p=2&t=m&b=1$/.test(inviteUrlFor("ps3-test",1,"mqtt")));
+    /\?v=18#room=ps3-test&p=2&t=m&b=1$/.test(inviteUrlFor("ps3-test",1,"mqtt")));
   check("odkaz na vlastný server nesie &t=s",
-    /\?v=17#room=ps3-test&p=2&t=s$/.test(inviteUrlFor("ps3-test",null,"server")));
+    /\?v=18#room=ps3-test&p=2&t=s$/.test(inviteUrlFor("ps3-test",null,"server")));
   check("pozvánka je vždy kanonická verejná adresa, aj z cudzieho originu",
     inviteUrlFor("ps3-test",null,"server")===
-      "https://filipacko.github.io/3-sekundy-slavy/?v=17#room=ps3-test&p=2&t=s" &&
+      "https://filipacko.github.io/3-sekundy-slavy/?v=18#room=ps3-test&p=2&t=s" &&
     inviteUrlFor("ps3-test",1,"mqtt").indexOf(
-      "https://filipacko.github.io/3-sekundy-slavy/?v=17#room=")===0 &&
-    PUBLIC_GAME_URL==="https://filipacko.github.io/3-sekundy-slavy/?v=17");
+      "https://filipacko.github.io/3-sekundy-slavy/?v=18#room=")===0 &&
+    PUBLIC_GAME_URL==="https://filipacko.github.io/3-sekundy-slavy/?v=18");
   check("mimo verejného originu je vytvorenie miestnosti zablokované",
     canCreateRoomHere("https://nieco.metaaiivm.com")===false &&
     canCreateRoomHere("null")===false &&
     canCreateRoomHere("")===false &&
     canCreateRoomHere("https://filipacko.github.io")===true);
-  check("varovanie mimo verejnej adresy nesie tlačidlo na v17",
+  check("varovanie mimo verejnej adresy nesie tlačidlo na v18",
     publicGameWarningHtml("public-game-warning").indexOf(
-      'href="https://filipacko.github.io/3-sekundy-slavy/?v=17"')>=0);
+      'href="https://filipacko.github.io/3-sekundy-slavy/?v=18"')>=0);
   renderHome();
   check("domov: popis detského kola hovorí 15 sekúnd na odpoveď",
     app.innerHTML.indexOf("na odpoveď je 15 sekúnd")>=0);
@@ -7659,7 +7668,7 @@ function runSelftest(){
       check("prepnutie na záložný broker vytvorí miestnosť",
         !!S.engine && S.brokerIdx===1);
       check("pozvánka nesie cache-bust, protokol, broker a 128-bitové ID",
-        /^https:\/\/filipacko\.github\.io\/3-sekundy-slavy\/\?v=17#room=[0-9a-f]{32}&p=2&t=m&b=1$/.test(S.inviteUrl));
+        /^https:\/\/filipacko\.github\.io\/3-sekundy-slavy\/\?v=18#room=[0-9a-f]{32}&p=2&t=m&b=1$/.test(S.inviteUrl));
       check("QR kód sa vytvoril bez CDN",
         !!($("#qr-wrap") && $("#qr-wrap").innerHTML.indexOf("<svg")>=0));
       /* 4. výpadok brokera hostiteľa v lobby: banner, miestnosť
@@ -9157,13 +9166,13 @@ function runSelftest(){
 
 
   step(function(){
-    /* v17: len originál + automatická ďalšia pesnička.
+    /* v18: len originál + automatická ďalšia pesnička.
        Katalóg nesmie obsahovať cover/tribute/karaoke/remix/live
        verzie, Dragostea Din Tei musí byť od skutočného O-Zone,
        pridanie coveru sa odmietne a po odhalení sa ďalšia
        pesnička spustí sama (párty aj sólo), s pozastavením
        a bez posunu na poslednej pesničke. */
-    check("katalóg v17: žiadna pesnička nie je cover/tribute/karaoke/remix/live verzia",
+    check("katalóg v18: žiadna pesnička nie je cover/tribute/karaoke/remix/live verzia",
       TRACKS.every(function(t){
         return !originalVersionExcluded(t[1],t[2],""); }));
     var drag=TRACKS.find(function(t){ return t[2]==="Dragostea Din Tei"; });
@@ -9283,20 +9292,42 @@ function runSelftest(){
         var d=e._debug();
         e.hostAnswer(e.state().songKey,
           d.round.optionIdxs.indexOf(d.round.trackIdx));
-        return waitFor(function(){ return e.state().phase==="reveal"; });
+        /* Stav sa hosťovi doručuje asynchrónne cez transport,
+           preto sa čaká na jeho doručenie, nie len na hostiteľa. */
+        return waitFor(function(){
+          return e.state().phase==="reveal" && g.state &&
+            g.state.phase==="reveal" &&
+            g.state.autoNextAtMs===e.state().autoNextAtMs;
+        });
       }).then(function(){
         check("párty odhalenie: odpočet automatickej ďalšej pesničky beží aj hosťovi",
           e.state().autoNextAtMs>Date.now() &&
           g.state && g.state.autoNextAtMs===e.state().autoNextAtMs);
-        check("hostiteľ môže automatický posun pozastaviť",
-          e.pauseAutoNext()===true && e.state().autoNextPaused===true &&
-          !e.state().autoNextAtMs);
+        var pausedOk=e.pauseAutoNext();
+        return waitFor(function(){
+          return g.state && g.state.phase==="reveal" &&
+            g.state.autoNextPaused===true && !g.state.autoNextAtMs;
+        }).then(function(){ return pausedOk; });
+      }).then(function(pausedOk){
+        check("hostiteľ môže automatický posun pozastaviť aj hosťovi",
+          pausedOk===true && e.state().autoNextPaused===true &&
+          !e.state().autoNextAtMs &&
+          g.state.autoNextPaused===true && !g.state.autoNextAtMs);
         return new Promise(function(r){ setTimeout(r,950); });
       }).then(function(){
         check("pozastavený posun pesničku nepreskočí",
-          e.state().phase==="reveal" && e.state().roundIndex===0);
-        check("hostiteľ môže odpočet znova spustiť",
-          e.resumeAutoNext()===true && e.state().autoNextAtMs>Date.now());
+          e.state().phase==="reveal" && e.state().roundIndex===0 &&
+          g.state.phase==="reveal" && g.state.autoNextPaused===true);
+        var resumedOk=e.resumeAutoNext();
+        return waitFor(function(){
+          return g.state && g.state.phase==="reveal" &&
+            g.state.autoNextPaused===false &&
+            g.state.autoNextAtMs===e.state().autoNextAtMs;
+        }).then(function(){ return resumedOk; });
+      }).then(function(resumedOk){
+        check("hostiteľ môže odpočet znova spustiť aj hosťovi",
+          resumedOk===true && e.state().autoNextAtMs>Date.now() &&
+          g.state.autoNextAtMs===e.state().autoNextAtMs);
         return waitFor(function(){
           return e.state().roundIndex===1 &&
             ["loading","countdown","playing"].indexOf(e.state().phase)>=0;
